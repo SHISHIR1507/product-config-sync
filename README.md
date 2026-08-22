@@ -8,6 +8,9 @@ against the config.
 > The ICICI product names and values here are illustrative fixtures, not real
 > underwriting data.
 
+**[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — the design, the decisions and why,
+what surprised me building it, and what this deliberately is not.
+
 ## The shape of it
 
 ```
