@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Excel -> product eligibility JSON, via a Claude Skill and an MCP server that opens a PR.",
   "scripts": {
-    "test": "node --test \"app/test/**/*.test.js\"",
+    "test": "node --test app/test/*.test.js",
     "validate": "node app/src/cli-validate.js"
   },
   "engines": {
