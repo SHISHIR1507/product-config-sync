@@ -99,7 +99,10 @@ export function start(port = PORT) {
           + 'to anyone who knows the URL and can open pull requests on the configured repository.',
         );
       }
-      console.error(`product-config-sync listening on :${actual}${MCP_PATH}`);
+      // Never log MCP_PATH_SECRET: hosting-platform logs are widely readable, and the
+      // secret is the only thing standing in front of this endpoint.
+      const shown = PATH_SECRET ? '/mcp/<secret>' : MCP_PATH;
+      console.error(`product-config-sync listening on :${actual}${shown}`);
       resolve(listener);
     });
   });
