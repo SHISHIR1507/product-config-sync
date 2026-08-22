@@ -148,6 +148,14 @@ Stop, and put the question to the product owner. Do not pick an answer.
   report it instead.
 - Never report success when `propose_config_change` refused. It refuses for a reason;
   relay the reason.
+- Never state the config or a pull request's status from memory. Someone can merge,
+  close or edit between one message and the next, and often does. If you are about to
+  say what is stored or what is open, read it again first.
+- Never refuse on a tool's behalf. If you think a change is a duplicate, already
+  applied, or otherwise unnecessary, still call `preview_config_change` or
+  `propose_config_change` and let it decide. Those tools check current state; your
+  recollection of an earlier message does not. Declining without calling them means
+  reporting a stale answer as a current one.
 
 ## Reporting back
 
