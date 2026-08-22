@@ -46,11 +46,15 @@ There is no tool that writes a file. That is deliberate.
 
 1. **Get the values into typed form.** Never convert them yourself.
    - The file is on this machine and you have a path → **`read_spreadsheet`**.
-   - You can see the sheet but not open it — an attachment, or you are running against
-     a hosted server → **`normalize_rows`**. Transcribe each product as an object of
+   - Anything else — an attachment, a hosted server, or a file you can open with your
+     own code tools → **`normalize_rows`**. Transcribe each product as an object of
      column header to cell value, **copied exactly as written**: `"5L"` stays `"5L"`,
      `"10, 15, 20"` stays as it is. Your job is to move the text accurately; the tool
      does the arithmetic.
+
+   Being able to open the file yourself does not change this. Reading the sheet with
+   your own tools is fine. Turning `5L` into `500000` yourself is not, however
+   confident you are — that conversion has to be reproducible, and a tool call is.
 
    Either way you get back the same typed rows, and the same reports of blank and
    unreadable cells. Do not read values off the sheet by eye into a config — the
@@ -131,6 +135,9 @@ Stop, and put the question to the product owner. Do not pick an answer.
   It goes through `propose_config_change`, which validates first. A direct edit skips
   that and is rejected by CI anyway.
 - **Never touch any other file** in response to a spreadsheet.
+- **Never hand-build an `eligibility` object** and pass it to `preview_config_change` or
+  `propose_config_change`. Every value in it must have come back from
+  `read_spreadsheet` or `normalize_rows`.
 - Never invent a value for an empty or unreadable cell.
 - Never widen eligibility beyond what the sheet says because it "looks like a typo" —
   report it instead.

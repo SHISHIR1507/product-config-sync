@@ -3,34 +3,102 @@
     "name": "ICICI Term Life Plus",
     "status": "active",
     "eligibility": {
-      "entryAge": { "min": 18, "max": 65 },
-      "policyTerm": { "allowed": [10, 15, 20, 30], "unit": "years" },
-      "sumAssured": { "min": 500000, "max": 20000000, "currency": "INR" },
-      "premiumPaymentTerm": { "allowed": ["single", "10", "regular"] },
-      "smoker": { "allowed": false },
-      "annualIncome": { "min": 300000 }
+      "entryAge": {
+        "min": 18,
+        "max": 65
+      },
+      "policyTerm": {
+        "allowed": [
+          10,
+          15,
+          20,
+          30
+        ],
+        "unit": "years"
+      },
+      "sumAssured": {
+        "min": 500000,
+        "max": 20000000,
+        "currency": "INR"
+      },
+      "premiumPaymentTerm": {
+        "allowed": [
+          "single",
+          "10",
+          "regular"
+        ]
+      },
+      "smoker": {
+        "allowed": false
+      },
+      "annualIncome": {
+        "min": 300000
+      }
     }
   },
   "ICICI_TL_02": {
     "name": "ICICI Saral Jeevan Bima",
     "status": "active",
     "eligibility": {
-      "entryAge": { "min": 18, "max": 60 },
-      "policyTerm": { "allowed": [5, 10, 15, 20], "unit": "years" },
-      "sumAssured": { "min": 500000, "max": 2500000, "currency": "INR" },
-      "smoker": { "allowed": true }
+      "entryAge": {
+        "min": 18,
+        "max": 60
+      },
+      "policyTerm": {
+        "allowed": [
+          5,
+          10,
+          15,
+          20
+        ],
+        "unit": "years"
+      },
+      "sumAssured": {
+        "min": 500000,
+        "max": 2500000,
+        "currency": "INR"
+      },
+      "smoker": {
+        "allowed": true
+      }
     }
   },
   "ICICI_ULIP_01": {
     "name": "ICICI Signature ULIP",
     "status": "active",
     "eligibility": {
-      "entryAge": { "min": 21, "max": 55 },
-      "policyTerm": { "allowed": [10, 15, 20, 25, 30], "unit": "years" },
-      "sumAssured": { "min": 1000000, "max": 100000000, "currency": "INR" },
-      "premiumPaymentTerm": { "allowed": ["5", "10", "regular"] },
-      "smoker": { "allowed": true },
-      "annualIncome": { "min": 1000000 }
+      "entryAge": {
+        "min": 21,
+        "max": 55
+      },
+      "policyTerm": {
+        "allowed": [
+          10,
+          15,
+          20,
+          25,
+          30
+        ],
+        "unit": "years"
+      },
+      "sumAssured": {
+        "min": 1000000,
+        "max": 100000000,
+        "currency": "INR"
+      },
+      "premiumPaymentTerm": {
+        "allowed": [
+          "5",
+          "10",
+          "regular"
+        ]
+      },
+      "smoker": {
+        "allowed": true
+      },
+      "annualIncome": {
+        "min": 1000000
+      }
     }
   }
 }

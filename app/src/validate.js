@@ -29,6 +29,46 @@ export const PLATFORM_POLICY_TERMS =
 export const PLATFORM_PREMIUM_TERMS =
   schema.$defs.eligibility.properties.premiumPaymentTerm.properties.allowed.items.enum;
 
+/**
+ * Fields the schema fixes and the sheet never carries: policyTerm.unit and
+ * sumAssured.currency. Derived from the schema so there is one definition.
+ */
+export const ELIGIBILITY_DEFAULTS = Object.fromEntries(
+  Object.entries(schema.$defs.eligibility.properties)
+    .map(([group, groupSchema]) => [
+      group,
+      Object.fromEntries(
+        Object.entries(groupSchema.properties ?? {})
+          .filter(([, leaf]) => 'default' in leaf || 'const' in leaf)
+          .map(([leaf, leafSchema]) => [leaf, leafSchema.default ?? leafSchema.const]),
+      ),
+    ])
+    .filter(([, defaults]) => Object.keys(defaults).length > 0),
+);
+
+/**
+ * Fill schema-fixed fields on a partial eligibility object.
+ *
+ * A change can reach the server without passing through the spreadsheet parser - a
+ * caller can construct one directly - and would then be missing the unit and currency
+ * the parser supplies. Filling them here means the stored config is uniform whatever
+ * route the change took.
+ */
+export function applyEligibilityDefaults(eligibility) {
+  const out = { ...eligibility };
+  for (const [group, defaults] of Object.entries(ELIGIBILITY_DEFAULTS)) {
+    if (!out[group]) continue;
+    // Appended, never prepended: key order is part of the diff a human reads, and
+    // reordering an existing product's fields would show it as changed when it is not.
+    const filled = { ...out[group] };
+    for (const [key, value] of Object.entries(defaults)) {
+      if (!(key in filled)) filled[key] = value;
+    }
+    out[group] = filled;
+  }
+  return out;
+}
+
 /** Sanity envelope for amounts. Not a schema constraint because it is business policy, not shape. */
 const SUM_ASSURED_CEILING = 500000000; // ₹50 Cr
 

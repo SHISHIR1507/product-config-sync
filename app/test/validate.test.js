@@ -19,6 +19,23 @@ test('the committed products.json is valid', () => {
   assert.equal(result.warnings.length, 0);
 });
 
+test('products.json is stored in the exact form the server writes', () => {
+  // The server commits JSON.stringify(config, null, 2). If the file on disk is
+  // formatted any other way, a two-value change produces a whole-file diff and the
+  // pull request stops being reviewable.
+  const raw = readFileSync(fileURLToPath(new URL('../products.json', import.meta.url)), 'utf8');
+  assert.equal(raw, `${JSON.stringify(SEED, null, 2)}\n`,
+    'run: node -e "const f=require(\'fs\'),p=\'app/products.json\';f.writeFileSync(p,JSON.stringify(JSON.parse(f.readFileSync(p,\'utf8\')),null,2)+\'\\n\')"');
+});
+
+test('schema-fixed fields are present on every stored product', () => {
+  for (const [code, product] of Object.entries(SEED)) {
+    const e = product.eligibility;
+    if (e.policyTerm) assert.equal(e.policyTerm.unit, 'years', `${code} is missing policyTerm.unit`);
+    if (e.sumAssured) assert.equal(e.sumAssured.currency, 'INR', `${code} is missing sumAssured.currency`);
+  }
+});
+
 test('a product may omit the optional parameters', () => {
   // ICICI_TL_02 carries four of the six; that is the four-column sheet case.
   assert.equal(Object.keys(SEED.ICICI_TL_02.eligibility).length, 4);
