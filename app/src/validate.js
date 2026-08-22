@@ -126,8 +126,10 @@ function semanticChecks(products) {
       }
     }
 
-    // An active product nobody can qualify for is almost always a data-entry mistake.
-    if (product.status === 'active' && e.annualIncome && e.sumAssured) {
+    // A product nobody can qualify for is almost always a data-entry mistake.
+    // Not gated on status: new products are created as drafts, which is precisely
+    // when this is worth catching - before anyone makes it active.
+    if (product.status !== 'withdrawn' && e.annualIncome && e.sumAssured) {
       if (e.annualIncome.min > e.sumAssured.max) {
         findings.push(
           warn(

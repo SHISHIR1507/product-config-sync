@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { mergeProduct, diffProduct, applyRows, renderPullRequestBody, formatValue } from '../lib/merge.js';
+import { mergeProduct, diffProduct, applyRows, renderPullRequestBody, formatValue, duplicateCodes } from '../lib/merge.js';
 import { validateProducts } from '../../app/src/validate.js';
 import { productsDifferingBetween } from '../lib/github.js';
 
@@ -195,4 +195,24 @@ test('reformatting alone is not treated as an overlapping change', () => {
   const base = SEED;
   const head = JSON.parse(JSON.stringify(SEED, null, 4));
   assert.deepEqual(productsDifferingBetween(base, head, Object.keys(SEED)), []);
+});
+
+test('two rows for one product are detected rather than silently resolved', () => {
+  const rows = [
+    { code: 'ICICI_TL_01', rowNumber: 2, eligibility: { entryAge: { min: 25 } } },
+    { code: 'ICICI_TL_02', rowNumber: 3, eligibility: { entryAge: { min: 18 } } },
+    { code: 'ICICI_TL_01', rowNumber: 7, eligibility: { entryAge: { min: 40 } } },
+  ];
+  assert.deepEqual(duplicateCodes(rows), [{ code: 'ICICI_TL_01', rowNumbers: [2, 7] }]);
+});
+
+test('a sheet with one row per product reports no duplicates', () => {
+  assert.deepEqual(duplicateCodes([
+    { code: 'ICICI_TL_01', rowNumber: 2 },
+    { code: 'ICICI_TL_02', rowNumber: 3 },
+  ]), []);
+});
+
+test('rows without a code are not counted as duplicates of each other', () => {
+  assert.deepEqual(duplicateCodes([{ rowNumber: 2 }, { rowNumber: 3 }]), []);
 });

@@ -147,6 +147,27 @@ export function mergeProduct(existing, incoming) {
 }
 
 /**
+ * Product codes appearing on more than one row.
+ *
+ * Two rows for the same product is not a merge - it is a contradiction, and taking the
+ * last one silently discards whatever the first said. Duplicating a row while editing a
+ * sheet is an easy thing to do and an impossible thing to notice afterwards.
+ *
+ * @returns {{code: string, rowNumbers: (number|undefined)[]}[]}
+ */
+export function duplicateCodes(rows) {
+  const seen = new Map();
+  for (const row of rows) {
+    if (!row.code) continue;
+    if (!seen.has(row.code)) seen.set(row.code, []);
+    seen.get(row.code).push(row.rowNumber);
+  }
+  return [...seen.entries()]
+    .filter(([, rowNumbers]) => rowNumbers.length > 1)
+    .map(([code, rowNumbers]) => ({ code, rowNumbers }));
+}
+
+/**
  * Apply every parsed row to a whole config.
  *
  * @param {object} products current products.json

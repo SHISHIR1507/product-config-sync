@@ -84,12 +84,17 @@ Two things are reported rather than swallowed:
 
 `npm run fixtures` regenerates both workbooks from `fixtures/build-fixtures.js`.
 
-`product-updates-2026-Q3.xlsx` covers all four outcomes at once: a modified product,
-an unchanged one, a new one, and an existing product with a blank cell.
+| Workbook | What it exercises |
+| --- | --- |
+| `product-updates-2026-Q3.xlsx` | All four outcomes at once: modified, unchanged, created, and an existing product with a blank cell |
+| `product-updates-2026-Q4.xlsx` | Scale — seven products across four families, two edits and four new |
+| `product-updates-messy.xlsx` | The same information filled in the way a real sheet arrives: columns reordered and renamed (`Lifeterm`, `Age From`, `SA Min`, `PPT`, `Tobacco`), codes in lower case with stray whitespace, a blank spacer row, and a `Notes` column nobody declared |
+| `product-updates-ambiguous.xlsx` | Valid but not obviously intended — both age bounds blank, a product nobody could qualify for, a sum assured above the usual ceiling. These warn; they do not block |
+| `product-updates-broken.xlsx` | Four failures: mistyped code, inverted age range, unsupported policy term, unreadable amount |
+| `product-updates-conflicts.xlsx` | Six, including two rows for the same product and a row with no code at all |
 
-`product-updates-broken.xlsx` plants four distinct failures: a mistyped product code,
-an inverted age range, an unsupported policy term, and an unreadable amount.
-The rejection path matters more than the happy path here, so it has its own fixture.
+The rejection and warning paths matter more than the happy path here, which is why four
+of the six sheets are about something going wrong.
 
 ## The tools
 

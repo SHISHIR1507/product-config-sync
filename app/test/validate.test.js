@@ -84,6 +84,29 @@ test('an unsellable combination warns without blocking', () => {
   assert.ok(warnings.some((w) => /no applicant is likely to qualify/.test(w.message)));
 });
 
+test('an unsellable draft warns too, since that is when it is worth catching', () => {
+  // New products are created as drafts. Gating this on status === 'active' meant it
+  // never fired on a brand new product configured wrongly - the whole point.
+  const config = mutate((c) => {
+    c.ICICI_TL_09 = structuredClone(c.ICICI_TL_01);
+    c.ICICI_TL_09.name = 'Unsellable Draft';
+    c.ICICI_TL_09.status = 'draft';
+    c.ICICI_TL_09.eligibility.annualIncome.min = 50000000;
+  });
+  const { ok, warnings } = validateProducts(config);
+  assert.equal(ok, true);
+  assert.ok(warnings.some((w) => w.path.startsWith('ICICI_TL_09') && /qualify/.test(w.message)),
+    JSON.stringify(warnings));
+});
+
+test('a withdrawn product does not warn about being unsellable', () => {
+  const config = mutate((c) => {
+    c.ICICI_TL_01.status = 'withdrawn';
+    c.ICICI_TL_01.eligibility.annualIncome.min = 50000000;
+  });
+  assert.deepEqual(validateProducts(config).warnings, []);
+});
+
 test('a duplicated product name warns', () => {
   const config = mutate((c) => { c.ICICI_TL_02.name = 'ICICI Term Life Plus'; });
   const { ok, warnings } = validateProducts(config);

@@ -19,7 +19,7 @@ import { basename } from 'node:path';
 import { Octokit } from '@octokit/rest';
 
 import { parseWorkbook, normaliseRecords, toEligibility } from '../lib/workbook.js';
-import { applyRows, renderPullRequestBody, diffProduct } from '../lib/merge.js';
+import { applyRows, renderPullRequestBody, diffProduct, duplicateCodes } from '../lib/merge.js';
 import { validateProducts, findLikelyTypo } from '../../app/src/validate.js';
 import { openConfigPullRequest, findOpenProposalsFor, resolveRepo, resolveToken, CONFIG_PATH } from '../lib/github.js';
 
@@ -235,6 +235,7 @@ server.registerTool(
       errors: validation.errors,
       warnings: validation.warnings,
       suspectedTypos: suspectedTypos(config, changes),
+      duplicateCodes: duplicateCodes(changes),
       summary: results.map((r) => ({
         code: r.code, status: r.status,
         changes: r.changes.map((c) => `${c.path}: ${JSON.stringify(c.from)} -> ${JSON.stringify(c.to)}`),
@@ -272,6 +273,16 @@ server.registerTool(
       config = await loadRemoteConfig();
     } catch (error) {
       return failure(`Could not read the current config from GitHub: ${error.message}`);
+    }
+
+    const duplicates = duplicateCodes(changes);
+    if (duplicates.length > 0) {
+      return failure(
+        'Refusing to proceed. These product codes appear more than once:\n'
+        + duplicates.map((d) => `  - ${d.code} (rows ${d.rowNumbers.filter(Boolean).join(', ') || 'unknown'})`).join('\n')
+        + '\n\nTwo rows for one product contradict each other rather than combining. Ask the product '
+        + 'owner which row is correct, and send a single row for that product.',
+      );
     }
 
     const typos = suspectedTypos(config, changes, confirmedNewProducts);
