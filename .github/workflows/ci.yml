@@ -17,6 +17,38 @@ jobs:
       - run: npm test
       - run: npm run validate
 
+  # products.json is live data that this system exists to change. A suite that asserts
+  # on today's contents fails every time the system succeeds, so this job runs it
+  # against a mutated config: a product added, and values changed on an existing one.
+  config-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - name: Mutate the config the way a merged pull request would
+        run: |
+          node -e "
+            const fs = require('fs'), p = 'app/products.json';
+            const c = JSON.parse(fs.readFileSync(p, 'utf8'));
+            const first = Object.keys(c)[0];
+            c[first].eligibility.entryAge.min += 3;
+            c.ICICI_DRIFT_99 = {
+              name: 'Drift Check Plan', status: 'draft',
+              eligibility: {
+                entryAge: { min: 25, max: 55 },
+                policyTerm: { allowed: [10, 20], unit: 'years' },
+                sumAssured: { min: 100000, max: 5000000, currency: 'INR' },
+              },
+            };
+            fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n');
+          "
+          git --no-pager diff --stat app/products.json
+      - run: npm test
+      - run: npm run validate
+
   # The sync agent's entire write surface is app/products.json. This job enforces
   # that structurally, so the guarantee does not depend on the agent's prompt.
   write-surface:

@@ -10,26 +10,29 @@ const SEED = JSON.parse(readFileSync(fileURLToPath(new URL('../../app/products.j
 const row = (code, eligibility, extra = {}) => ({ code, name: extra.name, status: extra.status, eligibility, blanks: extra.blanks ?? [] });
 
 test('a value in the sheet overrides the stored value', () => {
-  const { product } = mergeProduct(SEED.ICICI_TL_01, { eligibility: { entryAge: { min: 21 } } });
-  assert.equal(product.eligibility.entryAge.min, 21);
+  const target = SEED.ICICI_TL_01.eligibility.entryAge.min + 1;
+  const { product } = mergeProduct(SEED.ICICI_TL_01, { eligibility: { entryAge: { min: target } } });
+  assert.equal(product.eligibility.entryAge.min, target);
 });
 
 test('a field the sheet does not mention is preserved', () => {
-  const { product } = mergeProduct(SEED.ICICI_TL_01, { eligibility: { entryAge: { min: 21 } } });
-  assert.equal(product.eligibility.entryAge.max, 65, 'max age must survive a partial sheet');
-  assert.equal(product.eligibility.annualIncome.min, 300000);
-  assert.deepEqual(product.eligibility.smoker, { allowed: false });
+  const before = SEED.ICICI_TL_01.eligibility;
+  const { product } = mergeProduct(SEED.ICICI_TL_01, { eligibility: { entryAge: { min: before.entryAge.min + 1 } } });
+  assert.equal(product.eligibility.entryAge.max, before.entryAge.max, 'max age must survive a partial sheet');
+  assert.deepEqual(product.eligibility.annualIncome, before.annualIncome);
+  assert.deepEqual(product.eligibility.smoker, before.smoker);
 });
 
 test('a blank cell on an existing product keeps the stored value and says so', () => {
+  const storedMax = SEED.ICICI_TL_01.eligibility.entryAge.max;
   const { product, notes } = mergeProduct(SEED.ICICI_TL_01, {
-    eligibility: { entryAge: { min: 21 } },
+    eligibility: { entryAge: { min: SEED.ICICI_TL_01.eligibility.entryAge.min + 1 } },
     blanks: [{ field: 'entryAge.max', cell: 'D2' }],
   });
-  assert.equal(product.eligibility.entryAge.max, 65);
+  assert.equal(product.eligibility.entryAge.max, storedMax);
   assert.equal(notes.length, 1);
   assert.match(notes[0].message, /left empty in D2/);
-  assert.match(notes[0].message, /keeping the stored value of 65/);
+  assert.match(notes[0].message, new RegExp(`keeping the stored value of ${storedMax}`));
 });
 
 test('a blank cell on a new product leaves the parameter unset and says so', () => {
@@ -58,9 +61,11 @@ test('an identical sheet produces no changes', () => {
 });
 
 test('changes are ordered as the schema orders them, not alphabetically', () => {
+  // Derived from the stored values, so the test survives the config changing -
+  // which is the entire point of this system.
   const after = structuredClone(SEED.ICICI_TL_01);
-  after.eligibility.annualIncome.min = 400000;
-  after.eligibility.entryAge.min = 21;
+  after.eligibility.annualIncome.min += 100000;
+  after.eligibility.entryAge.min += 1;
   const paths = diffProduct(SEED.ICICI_TL_01, after).map((c) => c.path);
   assert.deepEqual(paths, ['eligibility.entryAge.min', 'eligibility.annualIncome.min']);
 });
@@ -72,8 +77,9 @@ test('schema-fixed fields are not reported as changes', () => {
 });
 
 test('applyRows classifies created, updated and unchanged', () => {
+  const stored = SEED.ICICI_TL_01.eligibility.entryAge;
   const { results } = applyRows(SEED, [
-    row('ICICI_TL_01', { entryAge: { min: 21, max: 65 } }),
+    row('ICICI_TL_01', { entryAge: { min: stored.min + 1, max: stored.max } }),
     row('ICICI_ULIP_01', structuredClone(SEED.ICICI_ULIP_01.eligibility)),
     row('ICICI_TL_09', { entryAge: { min: 18, max: 60 }, policyTerm: { allowed: [10] },
                          sumAssured: { min: 500000, max: 1000000 } }, { name: 'Brand New' }),
@@ -87,18 +93,21 @@ test('applyRows classifies created, updated and unchanged', () => {
 
 test('applyRows does not mutate the config it was given', () => {
   const before = structuredClone(SEED);
-  applyRows(SEED, [row('ICICI_TL_01', { entryAge: { min: 99 } })]);
+  applyRows(SEED, [row('ICICI_TL_01', { entryAge: { min: 30 } })]);
   assert.deepEqual(SEED, before);
 });
 
 test('a product not in the sheet is left completely alone', () => {
-  const { next } = applyRows(SEED, [row('ICICI_TL_01', { entryAge: { min: 21 } })]);
+  const { next } = applyRows(SEED, [row('ICICI_TL_01', { entryAge: { min: SEED.ICICI_TL_01.eligibility.entryAge.min + 1 } })]);
   assert.deepEqual(next.ICICI_ULIP_01, SEED.ICICI_ULIP_01);
   assert.deepEqual(next.ICICI_TL_02, SEED.ICICI_TL_02);
 });
 
 test('the merged result still satisfies the schema', () => {
-  const { next } = applyRows(SEED, [row('ICICI_TL_01', { entryAge: { min: 21 }, policyTerm: { allowed: [10, 15, 20, 30, 35] } })]);
+  const { next } = applyRows(SEED, [row('ICICI_TL_01', {
+    entryAge: { min: SEED.ICICI_TL_01.eligibility.entryAge.min + 1 },
+    policyTerm: { allowed: [10, 15, 20, 30, 35] },
+  })]);
   const { ok, errors } = validateProducts(next);
   assert.equal(ok, true, JSON.stringify(errors));
 });
@@ -125,7 +134,7 @@ test('an unchanged product with an unresolved blank cell is still reported', () 
 });
 
 test('the pull request body names unrecognised columns', () => {
-  const { results } = applyRows(SEED, [row('ICICI_TL_01', { entryAge: { min: 21 } })]);
+  const { results } = applyRows(SEED, [row('ICICI_TL_01', { entryAge: { min: SEED.ICICI_TL_01.eligibility.entryAge.min + 1 } })]);
   const body = renderPullRequestBody({
     results, sourceFile: 'x.xlsx',
     unknownColumns: [{ cell: 'K1', header: 'Max Height (cm)' }],
