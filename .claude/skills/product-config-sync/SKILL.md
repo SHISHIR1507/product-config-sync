@@ -35,7 +35,8 @@ eligibility rule reaches customers.
 | --- | --- |
 | `list_products` | The owner names a product but not its code, or asks what exists today |
 | `get_product_config` | You have a code and need to know whether you are creating or editing |
-| `read_spreadsheet` | Always, first, for any `.xlsx` — never read values off the sheet yourself |
+| `read_spreadsheet` | The file is on this machine and you have its path. Always prefer this |
+| `normalize_rows` | You can see the sheet but the file is not reachable — an attachment, or a hosted server. Transcribe each row verbatim and let this convert it |
 | `preview_config_change` | Always, before proposing. It creates nothing |
 | `propose_config_change` | Once the preview is clean and, where required below, confirmed |
 
@@ -43,8 +44,17 @@ There is no tool that writes a file. That is deliberate.
 
 ## Procedure
 
-1. **`read_spreadsheet`** with the file path. Never transcribe values from the sheet by
-   eye — the parser handles formats you will misread.
+1. **Get the values into typed form.** Never convert them yourself.
+   - The file is on this machine and you have a path → **`read_spreadsheet`**.
+   - You can see the sheet but not open it — an attachment, or you are running against
+     a hosted server → **`normalize_rows`**. Transcribe each product as an object of
+     column header to cell value, **copied exactly as written**: `"5L"` stays `"5L"`,
+     `"10, 15, 20"` stays as it is. Your job is to move the text accurately; the tool
+     does the arithmetic.
+
+   Either way you get back the same typed rows, and the same reports of blank and
+   unreadable cells. Do not read values off the sheet by eye into a config — the
+   formats are ones you will misread.
 2. **Check what came back before doing anything else:**
    - `errors` on any row → report them by cell and **stop**. Do not guess at a value,
      and do not quietly drop the row.

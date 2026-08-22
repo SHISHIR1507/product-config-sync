@@ -103,41 +103,91 @@ export async function parseWorkbook(filePath) {
   sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
     if (rowNumber === 1) return;
 
-    const entry = { rowNumber, code: null, name: null, status: null, values: {}, blanks: [], errors: [] };
-    let anyContent = false;
-
-    for (const [colNumber, column] of columnsByIndex) {
+    const cells = [...columnsByIndex].map(([colNumber, column]) => {
       const cell = row.getCell(colNumber);
-      const raw = cellText(cell.value);
+      return { column, raw: cellText(cell.value), ref: cell.address };
+    });
 
-      if (isBlank(raw)) {
-        // A recognised column left empty is a decision the caller has to make,
-        // so it is reported explicitly rather than merely omitted.
-        entry.blanks.push({ field: column.field, cell: cell.address, header: column.headers[0] });
-        continue;
-      }
-
-      anyContent = true;
-      const parsed = column.parse(raw);
-      if (!parsed.ok) {
-        entry.errors.push({ cell: cell.address, header: column.headers[0], message: parsed.reason });
-        continue;
-      }
-
-      if (column.field === 'code') entry.code = parsed.value.toUpperCase();
-      else if (column.field === 'name') entry.name = parsed.value;
-      else if (column.field === 'status') entry.status = parsed.value.toLowerCase();
-      else entry.values[column.field] = parsed.value;
-    }
-
-    if (!anyContent) return; // blank spacer row
-    if (!entry.code) {
-      entry.errors.push({ cell: `row ${rowNumber}`, header: 'Product Code', message: 'no product code' });
-    }
-    rows.push(entry);
+    const entry = buildEntry(cells, rowNumber);
+    if (entry) rows.push(entry);
   });
 
   return { sheetName: sheet.name, rows, unknownColumns };
+}
+
+/**
+ * Turn recognised cells into one product entry.
+ *
+ * Shared by both front doors: the local transport reads cells out of an .xlsx, the
+ * remote one receives values transcribed from an attachment. Either way the coercion
+ * runs here, in code, so "5L" becomes 500000 the same way every time.
+ *
+ * @param {{column: object, raw: any, ref: string}[]} cells
+ * @returns {object|null} null for a row with no content at all
+ */
+function buildEntry(cells, rowNumber) {
+  const entry = { rowNumber, code: null, name: null, status: null, values: {}, blanks: [], errors: [] };
+  let anyContent = false;
+
+  for (const { column, raw, ref } of cells) {
+    if (isBlank(raw)) {
+      // A recognised column left empty is a decision the caller has to make,
+      // so it is reported explicitly rather than merely omitted.
+      entry.blanks.push({ field: column.field, cell: ref, header: column.headers[0] });
+      continue;
+    }
+
+    anyContent = true;
+    const parsed = column.parse(raw);
+    if (!parsed.ok) {
+      entry.errors.push({ cell: ref, header: column.headers[0], message: parsed.reason });
+      continue;
+    }
+
+    if (column.field === 'code') entry.code = parsed.value.toUpperCase();
+    else if (column.field === 'name') entry.name = parsed.value;
+    else if (column.field === 'status') entry.status = parsed.value.toLowerCase();
+    else entry.values[column.field] = parsed.value;
+  }
+
+  if (!anyContent) return null; // blank spacer row
+  if (!entry.code) {
+    entry.errors.push({ cell: `row ${rowNumber}`, header: 'Product Code', message: 'no product code' });
+  }
+  return entry;
+}
+
+/**
+ * Coerce rows transcribed from a spreadsheet, rather than read from one.
+ *
+ * A remotely hosted server cannot open a file on the user's device, so the model
+ * transcribes each row as raw header/value pairs - copying strings, which it is
+ * reliable at - and the conversion still happens here rather than in the model.
+ *
+ * @param {Record<string, any>[]} records one object per product, keyed by column header
+ */
+export function normaliseRecords(records) {
+  const rows = [];
+  const unknownColumns = [];
+
+  records.forEach((record, index) => {
+    const rowNumber = index + 2; // as if the sheet had a header row
+    const cells = [];
+
+    for (const [header, raw] of Object.entries(record)) {
+      const column = FIELD_BY_HEADER.get(normaliseHeader(header));
+      if (column) {
+        cells.push({ column, raw, ref: `${header} (row ${rowNumber})` });
+      } else if (!unknownColumns.some((u) => u.header === header)) {
+        unknownColumns.push({ cell: `row ${rowNumber}`, header });
+      }
+    }
+
+    const entry = buildEntry(cells, rowNumber);
+    if (entry) rows.push(entry);
+  });
+
+  return { rows, unknownColumns };
 }
 
 /** Turn dotted field paths back into the nested shape products.json uses. */

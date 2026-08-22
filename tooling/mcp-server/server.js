@@ -18,14 +18,14 @@ import { fileURLToPath } from 'node:url';
 import { basename } from 'node:path';
 import { Octokit } from '@octokit/rest';
 
-import { parseWorkbook, toEligibility } from '../lib/workbook.js';
+import { parseWorkbook, normaliseRecords, toEligibility } from '../lib/workbook.js';
 import { applyRows, renderPullRequestBody, diffProduct } from '../lib/merge.js';
 import { validateProducts, findLikelyTypo } from '../../app/src/validate.js';
 import { openConfigPullRequest, resolveRepo, resolveToken, CONFIG_PATH } from '../lib/github.js';
 
 const LOCAL_CONFIG = fileURLToPath(new URL('../../app/products.json', import.meta.url));
 
-const loadLocalConfig = () => JSON.parse(readFileSync(LOCAL_CONFIG, 'utf8'));
+export const loadLocalConfig = () => JSON.parse(readFileSync(LOCAL_CONFIG, 'utf8'));
 
 /**
  * The config as it exists on the default branch right now.
@@ -34,7 +34,7 @@ const loadLocalConfig = () => JSON.parse(readFileSync(LOCAL_CONFIG, 'utf8'));
  * checkout is behind, merging against it would silently revert whatever landed in
  * between.
  */
-async function loadRemoteConfig() {
+export async function loadRemoteConfig() {
   const octokit = new Octokit({ auth: resolveToken() });
   const { owner, repo } = resolveRepo();
   const { data: repoInfo } = await octokit.repos.get({ owner, repo });
@@ -101,11 +101,18 @@ export const TOOL_NAMES = [
   'list_products',
   'get_product_config',
   'read_spreadsheet',
+  'normalize_rows',
   'preview_config_change',
   'propose_config_change',
 ];
 
-export function createServer() {
+/**
+ * @param {{readConfig?: () => object|Promise<object>}} options
+ *   readConfig backs the read-only tools. Locally that is the checkout; when hosted it
+ *   is GitHub, because a deployed copy of the file goes stale the moment a PR merges.
+ *   propose_config_change always merges against GitHub regardless.
+ */
+export function createServer({ readConfig = loadLocalConfig } = {}) {
 const server = new McpServer({ name: 'product-config-sync', version: '0.1.0' });
 
 server.registerTool(
@@ -116,7 +123,7 @@ server.registerTool(
     inputSchema: {},
     annotations: { readOnlyHint: true },
   },
-  async () => text(Object.entries(loadLocalConfig()).map(([code, p]) => ({ code, name: p.name, status: p.status }))),
+  async () => text(Object.entries(await readConfig()).map(([code, p]) => ({ code, name: p.name, status: p.status }))),
 );
 
 server.registerTool(
@@ -130,7 +137,7 @@ server.registerTool(
     annotations: { readOnlyHint: true },
   },
   async ({ code }) => {
-    const config = loadLocalConfig();
+    const config = await readConfig();
     if (config[code]) return text({ exists: true, code, config: config[code] });
     return text({
       exists: false,
@@ -176,6 +183,38 @@ server.registerTool(
 );
 
 server.registerTool(
+  'normalize_rows',
+  {
+    title: 'Normalise transcribed spreadsheet rows',
+    description:
+      'Convert rows transcribed from a spreadsheet into typed eligibility values. Use this when you can see '
+      + 'the spreadsheet contents but the file is not on this machine - transcribe each product as an object '
+      + 'of column header to cell value, copied exactly as written, and this tool does the conversion. '
+      + 'Never convert 5L or 2Cr or a term list yourself; pass the text through and let this handle it.',
+    inputSchema: {
+      records: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])))
+        .min(1)
+        .describe('One object per product, keyed by column header exactly as it appears in the sheet'),
+    },
+    annotations: { readOnlyHint: true },
+  },
+  async ({ records }) => {
+    const { rows, unknownColumns } = normaliseRecords(records);
+    return text({
+      unknownColumns,
+      rows: rows.map((r) => ({
+        code: r.code,
+        name: r.name,
+        status: r.status,
+        eligibility: toEligibility(r.values),
+        blanks: r.blanks,
+        errors: r.errors,
+      })),
+    });
+  },
+);
+
+server.registerTool(
   'preview_config_change',
   {
     title: 'Preview a config change',
@@ -189,7 +228,7 @@ server.registerTool(
     annotations: { readOnlyHint: true },
   },
   async ({ changes, sourceFile = 'spreadsheet' }) => {
-    const config = loadLocalConfig();
+    const config = await readConfig();
     const { results, validation } = buildProposal(config, changes);
     return text({
       valid: validation.ok,
