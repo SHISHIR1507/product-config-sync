@@ -7,14 +7,18 @@
   "scripts": {
     "test": "node --test app/test/*.test.js tooling/test/*.test.js",
     "validate": "node app/src/cli-validate.js",
-    "fixtures": "node fixtures/build-fixtures.js"
+    "fixtures": "node fixtures/build-fixtures.js",
+    "mcp": "node tooling/mcp-server/index.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@octokit/rest": "^22.0.1",
     "ajv": "^8.17.1",
-    "exceljs": "^4.4.0"
+    "exceljs": "^4.4.0",
+    "zod": "^4.4.3"
   },
   "overrides": {
     "uuid": "^11.0.0"
