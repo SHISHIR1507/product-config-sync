@@ -157,18 +157,27 @@ export function mergeProduct(existing, incoming) {
  */
 export function duplicateCodes(rows) {
   const seen = new Map();
+
   for (const row of rows) {
     if (!row.code) continue;
     if (!seen.has(row.code)) seen.set(row.code, []);
-    // "row 2" is ambiguous the moment two sheets are supplied together, so the
-    // source travels with it.
-    seen.get(row.code).push(
-      row.source ? `${row.source} row ${row.rowNumber ?? '?'}` : `row ${row.rowNumber ?? '?'}`,
-    );
+    seen.get(row.code).push({
+      // "row 2" is ambiguous the moment two sheets are supplied together, so the
+      // source travels with it.
+      where: row.source ? `${row.source} row ${row.rowNumber ?? '?'}` : `row ${row.rowNumber ?? '?'}`,
+      payload: JSON.stringify({ name: row.name, status: row.status, eligibility: row.eligibility ?? {} }),
+    });
   }
+
   return [...seen.entries()]
-    .filter(([, locations]) => locations.length > 1)
-    .map(([code, locations]) => ({ code, locations }));
+    .filter(([, entries]) => {
+      // Only a disagreement is a problem. A product listed identically in two sheets -
+      // a corrections sheet repeating a row it did not change - is not a contradiction,
+      // and refusing it would be pedantry the product owner cannot act on.
+      if (entries.length < 2) return false;
+      return new Set(entries.map((e) => e.payload)).size > 1;
+    })
+    .map(([code, entries]) => ({ code, locations: entries.map((e) => e.where) }));
 }
 
 /**

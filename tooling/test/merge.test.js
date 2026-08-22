@@ -210,8 +210,8 @@ test('two sheets contradicting each other name the sheet, not just the row', () 
   // "rows 2 and 2" is useless. When several sheets arrive together the source has to
   // travel with the row number or the message cannot be acted on.
   const duplicates = duplicateCodes([
-    { code: 'ICICI_TL_01', source: 'term-life.xlsx', rowNumber: 2 },
-    { code: 'ICICI_TL_01', source: 'corrections.xlsx', rowNumber: 2 },
+    { code: 'ICICI_TL_01', source: 'term-life.xlsx', rowNumber: 2, eligibility: { entryAge: { min: 21 } } },
+    { code: 'ICICI_TL_01', source: 'corrections.xlsx', rowNumber: 2, eligibility: { entryAge: { min: 25 } } },
   ]);
   assert.deepEqual(duplicates, [{
     code: 'ICICI_TL_01',
@@ -249,4 +249,21 @@ test('a single sheet is not annotated with its own name on every heading', () =>
   const body = renderPullRequestBody({ results, sourceFile: 'only.xlsx' });
   assert.match(body, /Applied from `only\.xlsx`/);
   assert.doesNotMatch(body, /— from `only\.xlsx`/);
+});
+
+test('a product repeated identically across two sheets is not a contradiction', () => {
+  // A corrections sheet often repeats rows it does not change. Refusing that would be
+  // pedantry the product owner cannot act on.
+  const identical = { name: 'ICICI Term Life Plus', eligibility: { entryAge: { min: 21, max: 65 } } };
+  assert.deepEqual(duplicateCodes([
+    { code: 'ICICI_TL_01', source: 'a.xlsx', rowNumber: 2, ...identical },
+    { code: 'ICICI_TL_01', source: 'b.xlsx', rowNumber: 5, ...identical },
+  ]), []);
+});
+
+test('a product repeated with different values across two sheets is refused', () => {
+  assert.deepEqual(duplicateCodes([
+    { code: 'ICICI_TL_01', source: 'a.xlsx', rowNumber: 2, eligibility: { entryAge: { min: 21, max: 65 } } },
+    { code: 'ICICI_TL_01', source: 'b.xlsx', rowNumber: 5, eligibility: { entryAge: { min: 21, max: 70 } } },
+  ]), [{ code: 'ICICI_TL_01', locations: ['a.xlsx row 2', 'b.xlsx row 5'] }]);
 });
