@@ -58,14 +58,16 @@ test('there is no tool that writes an arbitrary file', async () => {
 
 test('list_products returns the current catalogue', async () => {
   const { data } = await call('list_products');
-  assert.equal(data.length, 3);
+  assert.ok(data.length > 0);
   assert.ok(data.every((p) => p.code && p.name && p.status));
+  assert.ok(data.some((p) => p.code === 'ICICI_TL_01'));
 });
 
 test('get_product_config returns a stored product', async () => {
   const { data } = await call('get_product_config', { code: 'ICICI_TL_01' });
   assert.equal(data.exists, true);
-  assert.equal(data.config.eligibility.entryAge.min, 18);
+  assert.equal(typeof data.config.eligibility.entryAge.min, 'number');
+  assert.ok(data.config.eligibility.entryAge.min <= data.config.eligibility.entryAge.max);
 });
 
 test('get_product_config flags a mistyped code instead of returning nothing useful', async () => {
@@ -96,13 +98,19 @@ test('read_spreadsheet fails cleanly on a missing file', async () => {
 });
 
 test('preview_config_change reports the change without creating anything', async () => {
+  // Derive the new value from the stored one, so the test asserts "a change is
+  // reported" rather than "today's config happens to say 18".
+  const { data: current } = await call('get_product_config', { code: 'ICICI_TL_01' });
+  const storedMin = current.config.eligibility.entryAge.min;
+  const newMin = storedMin + 1;
+
   const { data } = await call('preview_config_change', {
-    changes: [{ code: 'ICICI_TL_01', eligibility: { entryAge: { min: 21 } } }],
+    changes: [{ code: 'ICICI_TL_01', eligibility: { entryAge: { min: newMin } } }],
     sourceFile: 'test.xlsx',
   });
   assert.equal(data.valid, true);
   assert.equal(data.summary[0].status, 'updated');
-  assert.match(data.pullRequestBody, /Minimum entry age.*18.*21/s);
+  assert.match(data.pullRequestBody, new RegExp(`Minimum entry age.*${storedMin}.*${newMin}`, 's'));
 });
 
 test('preview_config_change surfaces an invalid result before anything is proposed', async () => {
@@ -123,13 +131,17 @@ test('preview_config_change flags a suspected mistyped code', async () => {
 });
 
 test('a blank cell survives the round trip through the tool boundary', async () => {
+  const { data: current } = await call('get_product_config', { code: 'ICICI_TL_01' });
+  const storedMax = current.config.eligibility.entryAge.max;
+
   const { data } = await call('preview_config_change', {
     changes: [{
       code: 'ICICI_TL_01',
-      eligibility: { entryAge: { min: 21 } },
+      eligibility: { entryAge: { min: current.config.eligibility.entryAge.min } },
       blanks: [{ field: 'entryAge.max', cell: 'D2' }],
     }],
     sourceFile: 'test.xlsx',
   });
-  assert.match(data.summary[0].notes.join(' '), /left empty in D2.*keeping the stored value of 65/);
+  assert.match(data.summary[0].notes.join(' '),
+    new RegExp(`left empty in D2.*keeping the stored value of ${storedMax}`));
 });

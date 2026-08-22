@@ -9,8 +9,17 @@ function reasonsWith(overrides, code = 'ICICI_TL_01') {
   return checkEligibility(code, { ...QUALIFYING, ...overrides }).reasons.map((r) => r.code);
 }
 
-test('all seed products are listed', () => {
-  assert.equal(listProducts().length, 3);
+test('every configured product is listed with a code, name and status', () => {
+  // Not a count: products.json is live data and this system exists to add to it.
+  // Asserting how many there are today means every successful run breaks the build.
+  const products = listProducts();
+  assert.ok(products.length > 0);
+  for (const p of products) {
+    assert.match(p.code, /^[A-Z][A-Z0-9_]+$/);
+    assert.ok(p.name?.length > 2, `${p.code} has no name`);
+    assert.ok(['active', 'draft', 'withdrawn'].includes(p.status), `${p.code} status ${p.status}`);
+  }
+  assert.ok(products.some((p) => p.code === 'ICICI_TL_01'), 'the reference product is missing');
 });
 
 test('a qualifying applicant is eligible', () => {
