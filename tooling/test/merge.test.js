@@ -142,3 +142,24 @@ test('a no-op sheet says so plainly instead of opening an empty change', () => {
   ]);
   assert.match(renderPullRequestBody({ results, sourceFile: 'x.xlsx' }), /No changes/);
 });
+
+test('a hand-built change still gets the schema-fixed fields', () => {
+  // A caller can construct eligibility directly instead of going through the
+  // spreadsheet parser. The stored config must come out uniform either way.
+  const { product } = mergeProduct(null, {
+    name: 'Hand Built Plan',
+    eligibility: {
+      entryAge: { min: 21, max: 60 },
+      policyTerm: { allowed: [10, 15] },
+      sumAssured: { min: 1000000, max: 10000000 },
+    },
+  });
+  assert.equal(product.eligibility.policyTerm.unit, 'years');
+  assert.equal(product.eligibility.sumAssured.currency, 'INR');
+});
+
+test('filling defaults does not reorder an existing product\'s fields', () => {
+  const { product } = mergeProduct(SEED.ICICI_TL_01, { eligibility: { entryAge: { min: 21 } } });
+  assert.deepEqual(Object.keys(product.eligibility.policyTerm), Object.keys(SEED.ICICI_TL_01.eligibility.policyTerm));
+  assert.deepEqual(Object.keys(product.eligibility.sumAssured), Object.keys(SEED.ICICI_TL_01.eligibility.sumAssured));
+});

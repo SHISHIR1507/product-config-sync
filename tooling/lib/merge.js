@@ -11,6 +11,8 @@
  *                                             that is allowed
  */
 
+import { applyEligibilityDefaults } from '../../app/src/validate.js';
+
 const CURRENCY_FIELDS = new Set([
   'eligibility.sumAssured.min',
   'eligibility.sumAssured.max',
@@ -116,16 +118,17 @@ export function diffProduct(before, after) {
  */
 export function mergeProduct(existing, incoming) {
   const notes = [];
+  const eligibility = applyEligibilityDefaults(incoming.eligibility ?? {});
   const merged = existing
     ? deepMerge(existing, {
         name: incoming.name ?? existing.name,
         status: incoming.status ?? existing.status,
-        eligibility: incoming.eligibility ?? {},
+        eligibility,
       })
     : {
         name: incoming.name,
         status: incoming.status ?? 'draft',
-        eligibility: incoming.eligibility ?? {},
+        eligibility,
       };
 
   for (const blank of incoming.blanks ?? []) {
