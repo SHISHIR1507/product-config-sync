@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: npm test
+      - run: npm run validate
+
+  # The sync agent's entire write surface is app/products.json. This job enforces
+  # that structurally, so the guarantee does not depend on the agent's prompt.
+  write-surface:
+    if: startsWith(github.head_ref, 'product-config/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Assert only app/products.json changed
+        run: |
+          changed=$(git diff --name-only origin/${{ github.base_ref }}...HEAD)
+          echo "Changed files:"; echo "$changed"
+          unexpected=$(echo "$changed" | grep -v '^app/products.json$' || true)
+          if [ -n "$unexpected" ]; then
+            echo "::error::A product-config branch may only modify app/products.json. Found:"
+            echo "$unexpected"
+            exit 1
+          fi
