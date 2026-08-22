@@ -203,7 +203,20 @@ test('two rows for one product are detected rather than silently resolved', () =
     { code: 'ICICI_TL_02', rowNumber: 3, eligibility: { entryAge: { min: 18 } } },
     { code: 'ICICI_TL_01', rowNumber: 7, eligibility: { entryAge: { min: 40 } } },
   ];
-  assert.deepEqual(duplicateCodes(rows), [{ code: 'ICICI_TL_01', rowNumbers: [2, 7] }]);
+  assert.deepEqual(duplicateCodes(rows), [{ code: 'ICICI_TL_01', locations: ['row 2', 'row 7'] }]);
+});
+
+test('two sheets contradicting each other name the sheet, not just the row', () => {
+  // "rows 2 and 2" is useless. When several sheets arrive together the source has to
+  // travel with the row number or the message cannot be acted on.
+  const duplicates = duplicateCodes([
+    { code: 'ICICI_TL_01', source: 'term-life.xlsx', rowNumber: 2 },
+    { code: 'ICICI_TL_01', source: 'corrections.xlsx', rowNumber: 2 },
+  ]);
+  assert.deepEqual(duplicates, [{
+    code: 'ICICI_TL_01',
+    locations: ['term-life.xlsx row 2', 'corrections.xlsx row 2'],
+  }]);
 });
 
 test('a sheet with one row per product reports no duplicates', () => {
@@ -215,4 +228,25 @@ test('a sheet with one row per product reports no duplicates', () => {
 
 test('rows without a code are not counted as duplicates of each other', () => {
   assert.deepEqual(duplicateCodes([{ rowNumber: 2 }, { rowNumber: 3 }]), []);
+});
+
+test('several sheets at once are each credited in the pull request', () => {
+  const { results } = applyRows(SEED, [
+    { code: 'ICICI_TL_01', source: 'a.xlsx', eligibility: { entryAge: { min: SEED.ICICI_TL_01.eligibility.entryAge.min + 1 } } },
+    { code: 'ICICI_TL_20', source: 'b.xlsx', name: 'Second Sheet Plan',
+      eligibility: { entryAge: { min: 30, max: 60 }, policyTerm: { allowed: [10] }, sumAssured: { min: 100000, max: 500000 } } },
+  ]);
+  const body = renderPullRequestBody({ results, sourceFile: ['a.xlsx', 'b.xlsx'] });
+  assert.match(body, /Applied from 2 spreadsheets/);
+  assert.match(body, /ICICI_TL_01.*from `a\.xlsx`/);
+  assert.match(body, /ICICI_TL_20.*from `b\.xlsx`/);
+});
+
+test('a single sheet is not annotated with its own name on every heading', () => {
+  const { results } = applyRows(SEED, [
+    { code: 'ICICI_TL_01', source: 'only.xlsx', eligibility: { entryAge: { min: SEED.ICICI_TL_01.eligibility.entryAge.min + 1 } } },
+  ]);
+  const body = renderPullRequestBody({ results, sourceFile: 'only.xlsx' });
+  assert.match(body, /Applied from `only\.xlsx`/);
+  assert.doesNotMatch(body, /— from `only\.xlsx`/);
 });

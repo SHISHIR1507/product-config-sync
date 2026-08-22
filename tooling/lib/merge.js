@@ -160,11 +160,15 @@ export function duplicateCodes(rows) {
   for (const row of rows) {
     if (!row.code) continue;
     if (!seen.has(row.code)) seen.set(row.code, []);
-    seen.get(row.code).push(row.rowNumber);
+    // "row 2" is ambiguous the moment two sheets are supplied together, so the
+    // source travels with it.
+    seen.get(row.code).push(
+      row.source ? `${row.source} row ${row.rowNumber ?? '?'}` : `row ${row.rowNumber ?? '?'}`,
+    );
   }
   return [...seen.entries()]
-    .filter(([, rowNumbers]) => rowNumbers.length > 1)
-    .map(([code, rowNumbers]) => ({ code, rowNumbers }));
+    .filter(([, locations]) => locations.length > 1)
+    .map(([code, locations]) => ({ code, locations }));
 }
 
 /**
@@ -194,6 +198,10 @@ export function applyRows(products, rows) {
       code: row.code,
       name: product.name,
       status: existing ? (changes.length ? 'updated' : 'unchanged') : 'created',
+      // Which spreadsheet this product came from. Only meaningful when several were
+      // supplied at once, but recording it is what makes the pull request auditable:
+      // "where did this number come from" has to have an answer.
+      source: row.source ?? null,
       changes,
       notes,
     });
@@ -206,7 +214,17 @@ const STATUS_ICON = { created: '🆕', updated: '✏️', unchanged: '✅' };
 
 /** The pull request body. This is what the product owner reads to confirm the change. */
 export function renderPullRequestBody({ results, sourceFile, warnings = [], unknownColumns = [] }) {
-  const lines = [`Applied from \`${sourceFile}\`.`, ''];
+  const sources = Array.isArray(sourceFile) ? sourceFile : [sourceFile];
+  const lines = [
+    sources.length === 1
+      ? `Applied from \`${sources[0]}\`.`
+      : `Applied from ${sources.length} spreadsheets: ${sources.map((f) => `\`${f}\``).join(', ')}.`,
+    '',
+  ];
+
+  // Attribute per product only when more than one sheet was involved; on a single
+  // sheet it would be noise on every heading.
+  const attribute = (result) => (sources.length > 1 && result.source ? ` — from \`${result.source}\`` : '');
 
   // A product can be unchanged and still worth reporting: a blank cell that kept a
   // stored value is exactly the ambiguity the reviewer needs to see.
@@ -219,7 +237,7 @@ export function renderPullRequestBody({ results, sourceFile, warnings = [], unkn
 
   for (const result of notable) {
     const heading = result.status === 'unchanged' ? 'unchanged, but see below' : result.status;
-    lines.push(`### ${STATUS_ICON[result.status]} ${result.name} (\`${result.code}\`) — ${heading}`, '');
+    lines.push(`### ${STATUS_ICON[result.status]} ${result.name} (\`${result.code}\`) — ${heading}${attribute(result)}`, '');
     for (const change of result.changes) {
       if (change.kind === 'added') {
         lines.push(`- **${labelFor(change.path)}**: set to ${formatValue(change.path, change.to)}`);

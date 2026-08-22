@@ -121,7 +121,10 @@ in each case no branch is created:
    near-identical products are on sale. Overriding it takes an explicit
    `confirmedNewProducts` argument, which means a human said so.
 3. **Nothing actually changed** — no empty pull request.
-4. **An open pull request already covers the same products** — a second proposal would
+4. **Two rows give different values for one product** — whether in one sheet or across
+   two supplied together. That is a contradiction, not a merge, and taking the last one
+   silently discards the first. The refusal names each sheet and row.
+5. **An open pull request already covers the same products** — a second proposal would
    conflict with it. Overlap is decided by comparing that proposal's config to the base
    product by product, not by parsing its branch name, so reformatting never triggers a
    false refusal.

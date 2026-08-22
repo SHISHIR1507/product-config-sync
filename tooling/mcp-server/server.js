@@ -71,7 +71,11 @@ const changeSchema = z.object({
     field: z.string().describe('Dotted path within eligibility, e.g. entryAge.max'),
     cell: z.string().describe('Spreadsheet cell the value was expected in, e.g. D3'),
   })).optional().describe('Recognised columns the sheet left empty for this product'),
+  source: z.string().optional()
+    .describe('Which spreadsheet this product came from. Required when several were supplied at once'),
 });
+
+const sourceFileSchema = z.union([z.string(), z.array(z.string()).min(1)]);
 
 /**
  * Refuse to create a product whose code looks like a mistyped existing one, unless a
@@ -86,8 +90,19 @@ function suspectedTypos(config, changes, confirmed = []) {
     .filter((c) => c.meant !== null);
 }
 
+/** "a.xlsx" or "a.xlsx and 2 more sheets" - a pull request title has to stay short. */
+function describeSources(sourceFile) {
+  const sources = Array.isArray(sourceFile) ? sourceFile : [sourceFile];
+  return sources.length === 1 ? sources[0] : `${sources[0]} and ${sources.length - 1} more sheets`;
+}
+
 function buildProposal(config, changes) {
-  const rows = changes.map((c) => ({ ...c, eligibility: c.eligibility ?? {}, blanks: c.blanks ?? [] }));
+  const rows = changes.map((c, i) => ({
+    ...c,
+    rowNumber: c.rowNumber ?? i + 2,
+    eligibility: c.eligibility ?? {},
+    blanks: c.blanks ?? [],
+  }));
   const { next, results } = applyRows(config, rows);
   const validation = validateProducts(next);
   return { next, results, validation };
@@ -223,7 +238,7 @@ server.registerTool(
       + 'whether the result is valid, and the pull request body that would be written. Creates nothing.',
     inputSchema: {
       changes: z.array(changeSchema).min(1),
-      sourceFile: z.string().optional().describe('Spreadsheet the changes came from, for the report'),
+      sourceFile: sourceFileSchema.optional().describe('Spreadsheet, or spreadsheets, the changes came from'),
     },
     annotations: { readOnlyHint: true },
   },
@@ -259,7 +274,7 @@ server.registerTool(
       + 'products.',
     inputSchema: {
       changes: z.array(changeSchema).min(1),
-      sourceFile: z.string().describe('Name of the spreadsheet the changes came from'),
+      sourceFile: sourceFileSchema.describe('Name of the spreadsheet, or all of them if several were supplied'),
       confirmedNewProducts: z.array(z.string()).optional()
         .describe('Product codes a human has confirmed are genuinely new, despite resembling an existing code'),
       supersedeOpenPullRequests: z.array(z.number()).optional()
@@ -279,7 +294,7 @@ server.registerTool(
     if (duplicates.length > 0) {
       return failure(
         'Refusing to proceed. These product codes appear more than once:\n'
-        + duplicates.map((d) => `  - ${d.code} (rows ${d.rowNumbers.filter(Boolean).join(', ') || 'unknown'})`).join('\n')
+        + duplicates.map((d) => `  - ${d.code} (${d.locations.join(' and ')})`).join('\n')
         + '\n\nTwo rows for one product contradict each other rather than combining. Ask the product '
         + 'owner which row is correct, and send a single row for that product.',
       );
@@ -333,8 +348,8 @@ server.registerTool(
     const stamp = new Date().toISOString().slice(0, 10);
     const touched = results.filter((r) => r.status !== 'unchanged');
     const title = touched.length === 1
-      ? `Update ${touched[0].name} eligibility from ${sourceFile}`
-      : `Update ${touched.length} product configurations from ${sourceFile}`;
+      ? `Update ${touched[0].name} eligibility from ${describeSources(sourceFile)}`
+      : `Update ${touched.length} product configurations from ${describeSources(sourceFile)}`;
 
     try {
       const pr = await openConfigPullRequest({

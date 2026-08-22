@@ -78,6 +78,21 @@ There is no tool that writes a file. That is deliberate.
    - **Ask first** when the change creates a product, when a blank cell changed what a
      product will sell, or when there are warnings.
 
+## Several sheets at once
+
+A product owner may send more than one — one per product family, or a sheet plus a
+corrections sheet. Handle them as one change set, not as several runs:
+
+- Read every sheet first, then propose **once**. One pull request, not one per file.
+- Set `source` on each change to the sheet it came from, and pass every file name in
+  `sourceFile`. Without that the pull request credits everything to one sheet and
+  nobody can tell where a number came from later.
+- If two sheets give different values for the same product, that is a contradiction,
+  not a merge. `propose_config_change` refuses and names both sheets. Ask which is
+  right — do not assume the later sheet wins.
+- A product appearing in one sheet and not another is not a conflict. Sheets describe
+  what they name.
+
 ## Merge policy
 
 Fixed, and enforced by the tools. Know it so you can explain it:
