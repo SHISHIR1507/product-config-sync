@@ -4,7 +4,7 @@
     "status": "active",
     "eligibility": {
       "entryAge": {
-        "min": 18,
+        "min": 21,
         "max": 65
       },
       "policyTerm": {
@@ -12,7 +12,8 @@
           10,
           15,
           20,
-          30
+          30,
+          35
         ],
         "unit": "years"
       },
@@ -98,6 +99,41 @@
       },
       "annualIncome": {
         "min": 1000000
+      }
+    }
+  },
+  "ICICI_TL_04": {
+    "name": "ICICI Smart Term Shield",
+    "status": "draft",
+    "eligibility": {
+      "entryAge": {
+        "min": 21,
+        "max": 60
+      },
+      "policyTerm": {
+        "allowed": [
+          10,
+          15,
+          20,
+          25
+        ],
+        "unit": "years"
+      },
+      "sumAssured": {
+        "min": 1000000,
+        "max": 10000000,
+        "currency": "INR"
+      },
+      "premiumPaymentTerm": {
+        "allowed": [
+          "regular"
+        ]
+      },
+      "smoker": {
+        "allowed": false
+      },
+      "annualIncome": {
+        "min": 500000
       }
     }
   }
