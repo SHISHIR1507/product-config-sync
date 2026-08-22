@@ -41,8 +41,8 @@ test('the server exposes exactly the intended tool surface', async () => {
   const { tools } = await client.listTools();
   const names = tools.map((t) => t.name).sort();
   assert.deepEqual(names, [
-    'get_product_config', 'list_products', 'preview_config_change',
-    'propose_config_change', 'read_spreadsheet',
+    'get_product_config', 'list_products', 'normalize_rows',
+    'preview_config_change', 'propose_config_change', 'read_spreadsheet',
   ]);
 });
 
