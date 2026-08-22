@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://icici.example/product-eligibility.schema.json",
+  "title": "Product eligibility configuration",
+  "description": "One entry per sellable product. The UI resolves a product code to one of these entries and applies the eligibility constraints. This file is the only artefact the sync agent is permitted to write.",
+  "type": "object",
+  "minProperties": 1,
+  "propertyNames": {
+    "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$",
+    "description": "Product code. Uppercase, underscore separated, e.g. ICICI_TL_01"
+  },
+  "additionalProperties": { "$ref": "#/$defs/product" },
+
+  "$defs": {
+    "product": {
+      "type": "object",
+      "required": ["name", "status", "eligibility"],
+      "additionalProperties": false,
+      "properties": {
+        "name":        { "type": "string", "minLength": 3, "maxLength": 120 },
+        "status":      { "enum": ["active", "draft", "withdrawn"], "default": "draft" },
+        "eligibility": { "$ref": "#/$defs/eligibility" }
+      }
+    },
+
+    "eligibility": {
+      "type": "object",
+      "description": "Six parameters. Three are mandatory for every product; the rest are optional, which is why one sheet may carry four columns and another six.",
+      "required": ["entryAge", "policyTerm", "sumAssured"],
+      "additionalProperties": false,
+      "properties": {
+        "entryAge": {
+          "type": "object",
+          "required": ["min", "max"],
+          "additionalProperties": false,
+          "properties": {
+            "min": { "type": "integer", "minimum": 0,  "maximum": 100 },
+            "max": { "type": "integer", "minimum": 0,  "maximum": 100 }
+          }
+        },
+        "policyTerm": {
+          "type": "object",
+          "required": ["allowed"],
+          "additionalProperties": false,
+          "properties": {
+            "allowed": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "integer", "enum": [5, 10, 15, 20, 25, 30, 35, 40] }
+            },
+            "unit": { "const": "years", "default": "years" }
+          }
+        },
+        "sumAssured": {
+          "type": "object",
+          "required": ["min", "max"],
+          "additionalProperties": false,
+          "properties": {
+            "min":      { "type": "integer", "minimum": 1 },
+            "max":      { "type": "integer", "minimum": 1 },
+            "currency": { "const": "INR", "default": "INR" }
+          }
+        },
+        "premiumPaymentTerm": {
+          "type": "object",
+          "required": ["allowed"],
+          "additionalProperties": false,
+          "properties": {
+            "allowed": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["single", "5", "10", "15", "20", "regular"] }
+            }
+          }
+        },
+        "smoker": {
+          "type": "object",
+          "required": ["allowed"],
+          "additionalProperties": false,
+          "properties": {
+            "allowed": { "type": "boolean", "default": false }
+          }
+        },
+        "annualIncome": {
+          "type": "object",
+          "required": ["min"],
+          "additionalProperties": false,
+          "properties": {
+            "min": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    }
+  }
+}

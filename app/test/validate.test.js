@@ -1,0 +1,88 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { validateProducts, findLikelyTypo, PLATFORM_POLICY_TERMS } from '../src/validate.js';
+
+const SEED = JSON.parse(readFileSync(fileURLToPath(new URL('../products.json', import.meta.url)), 'utf8'));
+
+/** Deep clone plus a mutation, so each test starts from a known-good config. */
+function mutate(fn) {
+  const copy = structuredClone(SEED);
+  fn(copy);
+  return copy;
+}
+
+test('the committed products.json is valid', () => {
+  const result = validateProducts(SEED);
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.equal(result.warnings.length, 0);
+});
+
+test('a product may omit the optional parameters', () => {
+  // ICICI_TL_02 carries four of the six; that is the four-column sheet case.
+  assert.equal(Object.keys(SEED.ICICI_TL_02.eligibility).length, 4);
+  assert.equal(validateProducts(SEED).ok, true);
+});
+
+test('inverted entry age range is rejected', () => {
+  const config = mutate((c) => { c.ICICI_TL_01.eligibility.entryAge = { min: 65, max: 18 }; });
+  const { ok, errors } = validateProducts(config);
+  assert.equal(ok, false);
+  assert.match(errors[0].message, /minimum entry age .* greater than maximum/);
+});
+
+test('inverted sum assured range is rejected', () => {
+  const config = mutate((c) => { c.ICICI_TL_01.eligibility.sumAssured.min = 999999999; });
+  assert.equal(validateProducts(config).ok, false);
+});
+
+test('a policy term the platform does not support is rejected', () => {
+  assert.ok(!PLATFORM_POLICY_TERMS.includes(12), 'fixture assumes 12 is unsupported');
+  const config = mutate((c) => { c.ICICI_TL_01.eligibility.policyTerm.allowed = [10, 12, 20]; });
+  const { ok, errors } = validateProducts(config);
+  assert.equal(ok, false);
+  assert.ok(errors.some((e) => /12/.test(e.message)), JSON.stringify(errors));
+});
+
+test('an unknown eligibility parameter is rejected rather than silently stored', () => {
+  const config = mutate((c) => { c.ICICI_TL_01.eligibility.heightCm = { min: 150 }; });
+  assert.equal(validateProducts(config).ok, false);
+});
+
+test('a malformed product code is rejected', () => {
+  const config = mutate((c) => { c['icici tl 04'] = structuredClone(c.ICICI_TL_01); });
+  assert.equal(validateProducts(config).ok, false);
+});
+
+test('a mandatory parameter cannot be dropped', () => {
+  const config = mutate((c) => { delete c.ICICI_TL_01.eligibility.sumAssured; });
+  assert.equal(validateProducts(config).ok, false);
+});
+
+test('an unsellable combination warns without blocking', () => {
+  const config = mutate((c) => { c.ICICI_TL_01.eligibility.annualIncome.min = 50000000; });
+  const { ok, warnings } = validateProducts(config);
+  assert.equal(ok, true, 'a warning must not block the change');
+  assert.ok(warnings.some((w) => /no applicant is likely to qualify/.test(w.message)));
+});
+
+test('a duplicated product name warns', () => {
+  const config = mutate((c) => { c.ICICI_TL_02.name = 'ICICI Term Life Plus'; });
+  const { ok, warnings } = validateProducts(config);
+  assert.equal(ok, true);
+  assert.ok(warnings.some((w) => /already used by/.test(w.message)));
+});
+
+test('a mistyped product code is matched to the product it meant', () => {
+  const existing = Object.keys(SEED);
+  assert.equal(findLikelyTypo('ICICI_TL_1', existing), 'ICICI_TL_01');
+  assert.equal(findLikelyTypo('ICICI_TI_01', existing), 'ICICI_TL_01');
+});
+
+test('a new product in an existing family is not mistaken for a typo', () => {
+  const existing = Object.keys(SEED);
+  assert.equal(findLikelyTypo('ICICI_TL_09', existing), null);
+  assert.equal(findLikelyTypo('ICICI_ULIP_02', existing), null);
+  assert.equal(findLikelyTypo('HDFC_TL_01', existing), null);
+});
