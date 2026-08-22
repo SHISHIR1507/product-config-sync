@@ -66,7 +66,9 @@ There is no tool that writes a file. That is deliberate.
      A column someone filled in that had no effect is the failure they will never spot.
    - a row with no product code → report it, stop.
 3. **`get_product_config`** for each code, to know whether you are creating or editing,
-   and to spot a `likelyTypoOf` before you build the change.
+   and to spot a `likelyTypoOf` before you build the change. Do this every time, even
+   for a sheet you looked at earlier in this conversation — the stored config can change
+   between messages.
 4. **`preview_config_change`** with every row you intend to apply. Read the result:
    `valid`, `errors`, `warnings`, `suspectedTypos`, and the per-product `notes`.
 5. **Tell the product owner what will happen**, in their language. Lead with what
