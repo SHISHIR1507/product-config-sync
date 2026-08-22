@@ -16,16 +16,41 @@ const BRANCH_PREFIX = 'product-config';
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
 /**
+ * Desktop clients launch MCP servers with a minimal PATH that excludes Homebrew, so a
+ * bare `gh` or `git` fails with ENOENT even though both work in a terminal. Try the
+ * name first, then the usual absolute locations.
+ */
+const EXTRA_BIN_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'];
+
+function runTool(name, args) {
+  const candidates = [name, ...EXTRA_BIN_DIRS.map((dir) => `${dir}/${name}`)];
+  let lastError;
+
+  for (const candidate of candidates) {
+    try {
+      return execFileSync(candidate, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch (error) {
+      // ENOENT means this path is not the binary; anything else means we found it and
+      // it failed for a real reason, which is worth reporting rather than masking.
+      if (error.code !== 'ENOENT') throw error;
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error(`${name} not found`);
+}
+
+/**
  * GITHUB_TOKEN if set, otherwise the token the gh CLI already holds. Falling back to
  * gh means the demo runs without anyone pasting a personal access token anywhere.
  */
 export function resolveToken() {
   if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
   try {
-    return execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return runTool('gh', ['auth', 'token']);
   } catch {
     throw new Error(
-      'No GitHub credentials. Set GITHUB_TOKEN, or run `gh auth login` so the server can borrow the gh CLI token.',
+      'No GitHub credentials. Set GITHUB_TOKEN in the MCP server config, or run `gh auth login` '
+      + 'so the server can borrow the gh CLI token.',
     );
   }
 }
@@ -37,7 +62,7 @@ export function resolveRepo() {
     if (owner && repo) return { owner, repo };
   }
 
-  const url = execFileSync('git', ['-C', repoRoot, 'remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim();
+  const url = runTool('git', ['-C', repoRoot, 'remote', 'get-url', 'origin']);
   const match = /github\.com[:/]([^/]+)\/(.+?)(?:\.git)?$/.exec(url);
   if (!match) throw new Error(`Cannot read owner/repo from git remote "${url}"`);
   return { owner: match[1], repo: match[2] };
