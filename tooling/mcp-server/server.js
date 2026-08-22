@@ -21,7 +21,7 @@ import { Octokit } from '@octokit/rest';
 import { parseWorkbook, normaliseRecords, toEligibility } from '../lib/workbook.js';
 import { applyRows, renderPullRequestBody, diffProduct } from '../lib/merge.js';
 import { validateProducts, findLikelyTypo } from '../../app/src/validate.js';
-import { openConfigPullRequest, resolveRepo, resolveToken, CONFIG_PATH } from '../lib/github.js';
+import { openConfigPullRequest, findOpenProposalsFor, resolveRepo, resolveToken, CONFIG_PATH } from '../lib/github.js';
 
 const LOCAL_CONFIG = fileURLToPath(new URL('../../app/products.json', import.meta.url));
 
@@ -253,17 +253,20 @@ server.registerTool(
     title: 'Propose a config change',
     description:
       'Validate the change and open a pull request against app/products.json. Never writes to the default '
-      + 'branch and never touches any other file. Refuses if the result would be invalid, or if a new product '
-      + 'code looks like a mistyping of an existing one.',
+      + 'branch and never touches any other file. Refuses if the result would be invalid, if a new product '
+      + 'code looks like a mistyping of an existing one, or if an open pull request already covers the same '
+      + 'products.',
     inputSchema: {
       changes: z.array(changeSchema).min(1),
       sourceFile: z.string().describe('Name of the spreadsheet the changes came from'),
       confirmedNewProducts: z.array(z.string()).optional()
         .describe('Product codes a human has confirmed are genuinely new, despite resembling an existing code'),
+      supersedeOpenPullRequests: z.array(z.number()).optional()
+        .describe('Numbers of open pull requests a human has agreed to open a second proposal alongside'),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
   },
-  async ({ changes, sourceFile, confirmedNewProducts = [] }) => {
+  async ({ changes, sourceFile, confirmedNewProducts = [], supersedeOpenPullRequests = [] }) => {
     let config;
     try {
       config = await loadRemoteConfig();
@@ -293,6 +296,27 @@ server.registerTool(
 
     if (results.every((r) => r.status === 'unchanged')) {
       return text('No pull request opened: every product in the sheet already matches the stored configuration.');
+    }
+
+    const touchedCodes = results.filter((r) => r.status !== 'unchanged').map((r) => r.code);
+    let existing = [];
+    try {
+      existing = (await findOpenProposalsFor(touchedCodes))
+        .filter((pr) => !supersedeOpenPullRequests.includes(pr.number));
+    } catch {
+      // A failure to list pull requests should not block a legitimate change; the
+      // worst case is the duplicate this check exists to prevent, which a human sees.
+    }
+
+    if (existing.length > 0) {
+      return failure(
+        'Refusing to proceed. An open pull request already changes '
+        + [...new Set(existing.flatMap((pr) => pr.codes))].join(', ') + ':\n'
+        + existing.map((pr) => `  - #${pr.number} ${pr.title}\n    ${pr.url}`).join('\n')
+        + '\n\nA second proposal for the same products would conflict with it. Ask whether that pull '
+        + 'request should be merged or closed first. If a separate proposal is genuinely wanted anyway, '
+        + 'call this tool again listing those numbers in supersedeOpenPullRequests.',
+      );
     }
 
     const stamp = new Date().toISOString().slice(0, 10);

@@ -116,6 +116,10 @@ in each case no branch is created:
    near-identical products are on sale. Overriding it takes an explicit
    `confirmedNewProducts` argument, which means a human said so.
 3. **Nothing actually changed** — no empty pull request.
+4. **An open pull request already covers the same products** — a second proposal would
+   conflict with it. Overlap is decided by comparing that proposal's config to the base
+   product by product, not by parsing its branch name, so reformatting never triggers a
+   false refusal.
 
 `propose_config_change` re-reads the config from the default branch before merging,
 rather than trusting the local checkout. If the checkout is behind, merging against it
