@@ -89,6 +89,57 @@ async function uniqueBranch(octokit, owner, repo, base) {
 }
 
 /**
+ * Open proposals that already touch any of these products.
+ *
+ * Without this, re-uploading a sheet - or a second product owner sending the same one -
+ * opens a duplicate pull request that will conflict with the first. The model can
+ * sometimes notice within one conversation; it cannot notice across conversations or
+ * across people, so the check belongs here.
+ *
+ * @param {string[]} codes
+ * @returns {Promise<{number: number, url: string, title: string, codes: string[]}[]>}
+ */
+export function productsDifferingBetween(base, head, codes) {
+  return codes.filter((code) => JSON.stringify(head[code]) !== JSON.stringify(base[code]));
+}
+
+export async function findOpenProposalsFor(codes) {
+  const octokit = new Octokit({ auth: resolveToken() });
+  const { owner, repo } = resolveRepo();
+
+  const { data: repoInfo } = await octokit.repos.get({ owner, repo });
+  const baseBranch = repoInfo.default_branch;
+
+  const { data: pulls } = await octokit.pulls.list({ owner, repo, state: 'open', per_page: 100 });
+  const proposals = pulls.filter((pr) => pr.head.ref.startsWith(`${BRANCH_PREFIX}/`));
+  if (proposals.length === 0) return [];
+
+  const readConfig = async (ref) => {
+    const { data } = await octokit.repos.getContent({ owner, repo, path: CONFIG_PATH, ref });
+    return JSON.parse(Buffer.from(data.content, 'base64').toString('utf8'));
+  };
+
+  const base = await readConfig(baseBranch);
+  const overlapping = [];
+
+  for (const pr of proposals) {
+    let head;
+    try {
+      head = await readConfig(pr.head.ref);
+    } catch {
+      continue; // branch deleted or unreadable; not our problem to report
+    }
+
+    const touched = productsDifferingBetween(base, head, codes);
+    if (touched.length > 0) {
+      overlapping.push({ number: pr.number, url: pr.html_url, title: pr.title, codes: touched });
+    }
+  }
+
+  return overlapping;
+}
+
+/**
  * Create a branch, write the config to it, and open a pull request.
  *
  * @param {{codes: string[], content: string, title: string, body: string, stamp: string}} input

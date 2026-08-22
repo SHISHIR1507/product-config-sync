@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { mergeProduct, diffProduct, applyRows, renderPullRequestBody, formatValue } from '../lib/merge.js';
 import { validateProducts } from '../../app/src/validate.js';
+import { productsDifferingBetween } from '../lib/github.js';
 
 const SEED = JSON.parse(readFileSync(fileURLToPath(new URL('../../app/products.json', import.meta.url)), 'utf8'));
 
@@ -171,4 +172,27 @@ test('filling defaults does not reorder an existing product\'s fields', () => {
   const { product } = mergeProduct(SEED.ICICI_TL_01, { eligibility: { entryAge: { min: 21 } } });
   assert.deepEqual(Object.keys(product.eligibility.policyTerm), Object.keys(SEED.ICICI_TL_01.eligibility.policyTerm));
   assert.deepEqual(Object.keys(product.eligibility.sumAssured), Object.keys(SEED.ICICI_TL_01.eligibility.sumAssured));
+});
+
+test('an open proposal is detected by what it changes, not by its branch name', () => {
+  // Branch names truncate and collapse ("-and-3-more"), so overlap is decided by
+  // comparing the proposal's config to the base, product by product.
+  const base = SEED;
+  const head = structuredClone(SEED);
+  head.ICICI_TL_01.eligibility.entryAge.min += 1;
+  head.ICICI_TL_09 = structuredClone(SEED.ICICI_TL_02);
+
+  assert.deepEqual(productsDifferingBetween(base, head, ['ICICI_TL_01']), ['ICICI_TL_01']);
+  assert.deepEqual(productsDifferingBetween(base, head, ['ICICI_TL_09']), ['ICICI_TL_09'],
+    'a product the proposal creates counts as touched');
+  assert.deepEqual(productsDifferingBetween(base, head, ['ICICI_TL_02', 'ICICI_ULIP_01']), [],
+    'products the proposal leaves alone do not count');
+});
+
+test('reformatting alone is not treated as an overlapping change', () => {
+  // The base and a proposal can be byte-different and semantically identical.
+  // Overlap is decided on parsed values, so formatting never triggers a false refusal.
+  const base = SEED;
+  const head = JSON.parse(JSON.stringify(SEED, null, 4));
+  assert.deepEqual(productsDifferingBetween(base, head, Object.keys(SEED)), []);
 });

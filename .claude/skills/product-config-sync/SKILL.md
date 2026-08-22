@@ -125,6 +125,9 @@ Stop, and put the question to the product owner. Do not pick an answer.
   term. The platform offers 5, 10, 15, 20, 25, 30, 35 and 40 years."*
 - **A blank cell that changes what a product sells.** Say what you kept and let them
   correct you.
+- **An open pull request already covering the same products.** `propose_config_change`
+  refuses and names it. Ask whether it should be merged or closed first; do not open a
+  competing proposal.
 - **A requirement that is not one of the six parameters** — height limits, medical
   underwriting, occupation classes. Say plainly that it needs an engineering change and
   cannot come from this sheet.
