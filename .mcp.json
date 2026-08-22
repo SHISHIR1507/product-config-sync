@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "product-config-sync": {
+      "command": "node",
+      "args": ["./tooling/mcp-server/index.js"]
+    }
+  }
+}

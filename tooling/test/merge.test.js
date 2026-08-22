@@ -1,0 +1,144 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { mergeProduct, diffProduct, applyRows, renderPullRequestBody, formatValue } from '../lib/merge.js';
+import { validateProducts } from '../../app/src/validate.js';
+
+const SEED = JSON.parse(readFileSync(fileURLToPath(new URL('../../app/products.json', import.meta.url)), 'utf8'));
+
+const row = (code, eligibility, extra = {}) => ({ code, name: extra.name, status: extra.status, eligibility, blanks: extra.blanks ?? [] });
+
+test('a value in the sheet overrides the stored value', () => {
+  const { product } = mergeProduct(SEED.ICICI_TL_01, { eligibility: { entryAge: { min: 21 } } });
+  assert.equal(product.eligibility.entryAge.min, 21);
+});
+
+test('a field the sheet does not mention is preserved', () => {
+  const { product } = mergeProduct(SEED.ICICI_TL_01, { eligibility: { entryAge: { min: 21 } } });
+  assert.equal(product.eligibility.entryAge.max, 65, 'max age must survive a partial sheet');
+  assert.equal(product.eligibility.annualIncome.min, 300000);
+  assert.deepEqual(product.eligibility.smoker, { allowed: false });
+});
+
+test('a blank cell on an existing product keeps the stored value and says so', () => {
+  const { product, notes } = mergeProduct(SEED.ICICI_TL_01, {
+    eligibility: { entryAge: { min: 21 } },
+    blanks: [{ field: 'entryAge.max', cell: 'D2' }],
+  });
+  assert.equal(product.eligibility.entryAge.max, 65);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0].message, /left empty in D2/);
+  assert.match(notes[0].message, /keeping the stored value of 65/);
+});
+
+test('a blank cell on a new product leaves the parameter unset and says so', () => {
+  const { product, notes } = mergeProduct(null, {
+    name: 'New Plan',
+    eligibility: { entryAge: { min: 21, max: 60 } },
+    blanks: [{ field: 'annualIncome.min', cell: 'J7' }],
+  });
+  assert.equal(product.eligibility.annualIncome, undefined);
+  assert.match(notes[0].message, /will not restrict it/);
+});
+
+test('a new product defaults to draft rather than going live unreviewed', () => {
+  const { product } = mergeProduct(null, { name: 'New Plan', eligibility: {} });
+  assert.equal(product.status, 'draft');
+});
+
+test('a policy term list replaces rather than accumulates', () => {
+  const { product } = mergeProduct(SEED.ICICI_TL_01, { eligibility: { policyTerm: { allowed: [10, 15] } } });
+  assert.deepEqual(product.eligibility.policyTerm.allowed, [10, 15]);
+});
+
+test('an identical sheet produces no changes', () => {
+  const changes = diffProduct(SEED.ICICI_TL_01, structuredClone(SEED.ICICI_TL_01));
+  assert.deepEqual(changes, []);
+});
+
+test('changes are ordered as the schema orders them, not alphabetically', () => {
+  const after = structuredClone(SEED.ICICI_TL_01);
+  after.eligibility.annualIncome.min = 400000;
+  after.eligibility.entryAge.min = 21;
+  const paths = diffProduct(SEED.ICICI_TL_01, after).map((c) => c.path);
+  assert.deepEqual(paths, ['eligibility.entryAge.min', 'eligibility.annualIncome.min']);
+});
+
+test('schema-fixed fields are not reported as changes', () => {
+  const after = structuredClone(SEED.ICICI_TL_01);
+  delete after.eligibility.policyTerm.unit;
+  assert.deepEqual(diffProduct(SEED.ICICI_TL_01, after), []);
+});
+
+test('applyRows classifies created, updated and unchanged', () => {
+  const { results } = applyRows(SEED, [
+    row('ICICI_TL_01', { entryAge: { min: 21, max: 65 } }),
+    row('ICICI_ULIP_01', structuredClone(SEED.ICICI_ULIP_01.eligibility)),
+    row('ICICI_TL_09', { entryAge: { min: 18, max: 60 }, policyTerm: { allowed: [10] },
+                         sumAssured: { min: 500000, max: 1000000 } }, { name: 'Brand New' }),
+  ]);
+  assert.deepEqual(results.map((r) => [r.code, r.status]), [
+    ['ICICI_TL_01', 'updated'],
+    ['ICICI_ULIP_01', 'unchanged'],
+    ['ICICI_TL_09', 'created'],
+  ]);
+});
+
+test('applyRows does not mutate the config it was given', () => {
+  const before = structuredClone(SEED);
+  applyRows(SEED, [row('ICICI_TL_01', { entryAge: { min: 99 } })]);
+  assert.deepEqual(SEED, before);
+});
+
+test('a product not in the sheet is left completely alone', () => {
+  const { next } = applyRows(SEED, [row('ICICI_TL_01', { entryAge: { min: 21 } })]);
+  assert.deepEqual(next.ICICI_ULIP_01, SEED.ICICI_ULIP_01);
+  assert.deepEqual(next.ICICI_TL_02, SEED.ICICI_TL_02);
+});
+
+test('the merged result still satisfies the schema', () => {
+  const { next } = applyRows(SEED, [row('ICICI_TL_01', { entryAge: { min: 21 }, policyTerm: { allowed: [10, 15, 20, 30, 35] } })]);
+  const { ok, errors } = validateProducts(next);
+  assert.equal(ok, true, JSON.stringify(errors));
+});
+
+test('amounts are rendered the way the product owner wrote them', () => {
+  assert.equal(formatValue('eligibility.sumAssured.max', 20000000), '₹2,00,00,000');
+  assert.equal(formatValue('eligibility.sumAssured.min', 500000), '₹5,00,000');
+  assert.equal(formatValue('eligibility.smoker.allowed', false), 'No');
+  assert.equal(formatValue('eligibility.policyTerm.allowed', [10, 15]), '10, 15');
+});
+
+test('an unchanged product with an unresolved blank cell is still reported', () => {
+  const { results } = applyRows(SEED, [
+    row('ICICI_TL_02', structuredClone(SEED.ICICI_TL_02.eligibility), {
+      name: SEED.ICICI_TL_02.name,
+      status: SEED.ICICI_TL_02.status,
+      blanks: [{ field: 'entryAge.max', cell: 'D3' }],
+    }),
+  ]);
+  assert.equal(results[0].status, 'unchanged');
+  const body = renderPullRequestBody({ results, sourceFile: 'x.xlsx' });
+  assert.match(body, /ICICI_TL_02/);
+  assert.match(body, /left empty in D3/);
+});
+
+test('the pull request body names unrecognised columns', () => {
+  const { results } = applyRows(SEED, [row('ICICI_TL_01', { entryAge: { min: 21 } })]);
+  const body = renderPullRequestBody({
+    results, sourceFile: 'x.xlsx',
+    unknownColumns: [{ cell: 'K1', header: 'Max Height (cm)' }],
+  });
+  assert.match(body, /Max Height \(cm\)/);
+  assert.match(body, /K1/);
+});
+
+test('a no-op sheet says so plainly instead of opening an empty change', () => {
+  const { results } = applyRows(SEED, [
+    row('ICICI_ULIP_01', structuredClone(SEED.ICICI_ULIP_01.eligibility), {
+      name: SEED.ICICI_ULIP_01.name, status: SEED.ICICI_ULIP_01.status,
+    }),
+  ]);
+  assert.match(renderPullRequestBody({ results, sourceFile: 'x.xlsx' }), /No changes/);
+});
