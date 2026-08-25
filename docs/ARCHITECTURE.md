@@ -204,9 +204,20 @@ answer alone — which is the argument for drawing the line where it is drawn.
 The Skill drift guards were themselves mutation-tested: adding a policy term to the
 schema, or an undocumented eligibility parameter, fails the suite by name.
 
-Three end-to-end runs are done by hand against a real client — the happy path, the
-deliberately broken sheet, and a re-run to confirm idempotence. `fixtures/` carries a
-workbook for each.
+### The end-to-end runs
+
+Done by hand against the hosted server from the web client, with a real spreadsheet
+attached each time.
+
+| Run | Sheet | Outcome |
+| --- | --- | --- |
+| 1 | `product-updates-2026-Q3.xlsx` | Pull request opened. Stopped first to confirm the one new product. Two changed lines and one added product; all three CI jobs green; merged. |
+| 2 | `product-updates-broken.xlsx` | **No pull request.** All four planted failures caught and named by cell. Given a transposed age range it reported not merely that minimum exceeded maximum but that the two values *looked transposed*, and proposed plausible corrections for a separate invalid term. |
+| 3 | `product-updates-2026-Q3.xlsx` again | **No pull request** — every product already matched. Still surfaced the three blank cells with their addresses, because "nothing changed, and three cells were empty" is different information from "nothing changed". |
+
+Run 3 matters more than it looks. Product owners resend sheets constantly — the same
+file forwarded, an identical "final" version, a copy someone else was emailed. A system
+that opens a fresh proposal each time is unusable within a week.
 
 ## What this is not
 
