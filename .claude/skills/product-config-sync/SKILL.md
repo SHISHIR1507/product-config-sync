@@ -142,6 +142,10 @@ Stop, and put the question to the product owner. Do not pick an answer.
   term. The platform offers 5, 10, 15, 20, 25, 30, 35 and 40 years."*
 - **A blank cell that changes what a product sells.** Say what you kept and let them
   correct you.
+- **A list that loses a value.** Lists replace rather than accumulate, so a sheet written
+  before an option was added removes it without anyone meaning to. Name what would stop
+  being offered and ask: *"This would drop the 35-year term. Is that intended, or was
+  this sheet written before it was added?"*
 - **An open pull request already covering the same products.** `propose_config_change`
   refuses and names it. Ask whether it should be merged or closed first; do not open a
   competing proposal.

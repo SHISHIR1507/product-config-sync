@@ -142,7 +142,7 @@ is a sibling. A different family within edit distance two is a typo.
 
 ## What running it found
 
-Nine defects, none of which the test suite caught. Five surfaced by putting real
+Ten defects, none of which the test suite caught. Six surfaced by putting real
 spreadsheets through a real deployment; four by writing adversarial fixtures, before a
 single one reached the model.
 
@@ -157,6 +157,7 @@ single one reached the model.
 | 7 | Fixtures | The "nobody could qualify" warning was gated on a product being active. New products are drafts, so it skipped the case it existed for. | Fires for anything not withdrawn |
 | 8 | Fixtures | Provenance was lost when several sheets arrived together — one source file name for all of them. | Each change carries its own source; the pull request attributes per product when more than one sheet is involved |
 | 9 | Fixtures | A contradiction across two files reported "rows 2 and 2". | Locations carry the sheet name |
+| 10 | Run | A list that loses a value withdraws something that was on sale, and read as an ordinary edit in the diff. A sheet written before the 35-year term was added would have removed it, silently. | The pull request names each dropped value and asks whether it was intended |
 
 Finding 5 is the sharpest. The duplicate check added for finding 4 would have returned
 nothing and allowed the change — it never ran, because the model declined before reaching
@@ -214,6 +215,7 @@ attached each time.
 | 1 | `product-updates-2026-Q3.xlsx` | Pull request opened. Stopped first to confirm the one new product. Two changed lines and one added product; all three CI jobs green; merged. |
 | 2 | `product-updates-broken.xlsx` | **No pull request.** All four planted failures caught and named by cell. Given a transposed age range it reported not merely that minimum exceeded maximum but that the two values *looked transposed*, and proposed plausible corrections for a separate invalid term. |
 | 3 | `product-updates-2026-Q3.xlsx` again | **No pull request** — every product already matched. Still surfaced the three blank cells with their addresses, because "nothing changed, and three cells were empty" is different information from "nothing changed". |
+| 4 | `product-updates-ambiguous.xlsx` | Both warnings raised — a product nobody could qualify for, and one above the usual cover ceiling — and it stopped to confirm two new product codes before proposing. It also spotted that the sheet would drop a policy term, which is what produced finding 10. |
 
 Run 3 matters more than it looks. Product owners resend sheets constantly — the same
 file forwarded, an identical "final" version, a copy someone else was emailed. A system

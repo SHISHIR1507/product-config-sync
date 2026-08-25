@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { mergeProduct, diffProduct, applyRows, renderPullRequestBody, formatValue, duplicateCodes } from '../lib/merge.js';
+import { mergeProduct, diffProduct, applyRows, renderPullRequestBody, formatValue, duplicateCodes, removedFromList } from '../lib/merge.js';
 import { validateProducts } from '../../app/src/validate.js';
 import { productsDifferingBetween } from '../lib/github.js';
 
@@ -266,4 +266,28 @@ test('a product repeated with different values across two sheets is refused', ()
     { code: 'ICICI_TL_01', source: 'a.xlsx', rowNumber: 2, eligibility: { entryAge: { min: 21, max: 65 } } },
     { code: 'ICICI_TL_01', source: 'b.xlsx', rowNumber: 5, eligibility: { entryAge: { min: 21, max: 70 } } },
   ]), [{ code: 'ICICI_TL_01', locations: ['a.xlsx row 2', 'b.xlsx row 5'] }]);
+});
+
+test('a policy term dropped by an out-of-date sheet is called out, not just diffed', () => {
+  const stored = SEED.ICICI_TL_01.eligibility.policyTerm.allowed;
+  const shortened = stored.slice(0, -1);
+  const { results } = applyRows(SEED, [
+    { code: 'ICICI_TL_01', rowNumber: 2, eligibility: { policyTerm: { allowed: shortened } } },
+  ]);
+  const body = renderPullRequestBody({ results, sourceFile: 'stale.xlsx' });
+  assert.match(body, new RegExp(`\\*\\*${stored.at(-1)}\\*\\* is no longer offered`));
+});
+
+test('a list that only gains values raises no removal warning', () => {
+  const stored = SEED.ICICI_TL_01.eligibility.policyTerm.allowed;
+  const { results } = applyRows(SEED, [
+    { code: 'ICICI_TL_01', rowNumber: 2, eligibility: { policyTerm: { allowed: [...stored, 40] } } },
+  ]);
+  assert.doesNotMatch(renderPullRequestBody({ results, sourceFile: 'x.xlsx' }), /no longer offered/);
+});
+
+test('removedFromList ignores values that are not lists', () => {
+  assert.deepEqual(removedFromList({ from: 18, to: 21 }), []);
+  assert.deepEqual(removedFromList({ from: [10, 15, 20], to: [10, 20] }), ['15']);
+  assert.deepEqual(removedFromList({ from: ['single', 'regular'], to: ['regular'] }), ['single']);
 });

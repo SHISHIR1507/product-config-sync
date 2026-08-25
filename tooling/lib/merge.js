@@ -219,6 +219,18 @@ export function applyRows(products, rows) {
   return { next, results };
 }
 
+/**
+ * Values a list change drops.
+ *
+ * Lists replace rather than accumulate, which is the right policy - a sheet listing
+ * "10, 15, 20" means those are the terms. The cost is that a sheet written before an
+ * option was added removes it silently, and in a diff that looks like any other edit.
+ */
+export function removedFromList({ from, to }) {
+  if (!Array.isArray(from) || !Array.isArray(to)) return [];
+  return from.filter((value) => !to.includes(value)).map(String);
+}
+
 const STATUS_ICON = { created: '🆕', updated: '✏️', unchanged: '✅' };
 
 /** The pull request body. This is what the product owner reads to confirm the change. */
@@ -254,6 +266,12 @@ export function renderPullRequestBody({ results, sourceFile, warnings = [], unkn
         lines.push(`- **${labelFor(change.path)}**: removed (was ${formatValue(change.path, change.from)})`);
       } else {
         lines.push(`- **${labelFor(change.path)}**: ${formatValue(change.path, change.from)} → **${formatValue(change.path, change.to)}**`);
+        // A shrinking list withdraws something that was on sale. An out-of-date sheet
+        // does this without anybody meaning to, and it reads as an ordinary edit in a
+        // diff, so it is called out separately.
+        for (const removal of removedFromList(change)) {
+          lines.push(`  - ⚠️ **${removal}** is no longer offered. Confirm this is intended — a sheet written before it was added would remove it without meaning to.`);
+        }
       }
     }
     for (const note of result.notes) lines.push(`- ⚠️ ${note.message}`);
