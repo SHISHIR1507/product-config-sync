@@ -1,5 +1,9 @@
 # Architecture
 
+> A formatted, scannable version of this document:
+> **https://claude.ai/code/artifact/f201f92e-1e0c-4d28-9f00-37c8143e220c**
+> Same reasoning, laid out for reading rather than for `git blame`.
+
 ## The problem
 
 Insurance product owners decide what a product will sell: minimum entry age, which
@@ -136,32 +140,51 @@ So codes are split into family and sequence, and compared separately: same famil
 same *numeric* sequence spelled differently is a typo; same family and a different number
 is a sibling. A different family within edit distance two is a typo.
 
-## What surprised me while building it
+## What running it found
 
-- **The Skill drift tests caught a real gap on their first run.** They assert that every
-  tool the server exposes is named in the Skill. `list_products` was not — the tools
-  section was missing entirely. Documentation the model acts on goes stale in ways a
-  reader does not notice, so it needs tests like anything else.
-- **A product can be unchanged and still worth reporting.** The first version of the
-  pull request body only listed products that changed, which swallowed exactly the
-  blank-cell warning a reviewer most needs to see.
-- **Ajv's default error text is useless to the person who filled in the sheet.** `must be
-  equal to one of the allowed values` at path `allowed.1` became `12 is not supported
-  (allowed: 5, 10, 15, 20, 25, 30, 35, 40)`. These messages get pasted back to a product
-  owner; they should not read like a stack trace.
-- **Desktop clients launch MCP servers with a minimal PATH.** A bare `gh` fails with
-  ENOENT even though it works in a terminal, and the resulting error looks like a login
-  problem rather than a PATH problem.
-- **I logged the path secret on startup**, which put it in the hosting platform's log.
-  Fixed to log a masked form. The blast radius stayed small only because of an earlier
-  decision — a fine-grained token scoped to one repository that can only open pull
-  requests a human must merge. That is the argument for scoping tokens tightly, made
-  concrete.
-- **Tools are deployable infrastructure; skills are per-account configuration.** The MCP
-  server deploys once and every surface reaches it. The Skill does not travel the same
-  way: in Claude Code it loads from the repo, on claude.ai it must be installed into the
-  account. That asymmetry is a real operational cost worth knowing before promising a
-  rollout to fifty product owners.
+Nine defects, none of which the test suite caught. Five surfaced by putting real
+spreadsheets through a real deployment; four by writing adversarial fixtures, before a
+single one reached the model.
+
+| # | Found | Defect | Fix |
+| --- | --- | --- | --- |
+| 1 | Run | A two-value change produced a 130-line diff. The stored file used compact objects; the server wrote expanded JSON, so every product appeared modified. The diff *is* the review surface. | Canonical stored format, with a test that fails if it drifts back |
+| 2 | Run | The model converted the values itself. The new product was missing two schema-fixed fields, which come from the parser — so their absence proved the change had bypassed it. | Merge fills schema-fixed fields whatever route a change arrives by; the Skill closed the gap it had between "you have a path" and "you cannot open the file" |
+| 3 | CI | Eight tests asserted on the data the system exists to change — exactly three products, one product's minimum age 18. The first successful run broke them. | Property assertions, plus a CI job running the suite against a config with a product added and values changed |
+| 4 | Run | Nothing stopped a duplicate pull request. The model noticed within one conversation; it could not have across two. | The server lists open proposals and compares each one's config to the base, product by product |
+| 5 | Run | The model reported remembered state as current state, declining because a pull request was open that had been closed minutes earlier. | Never state stored config or pull request status from memory; never refuse on a tool's behalf |
+| 6 | Fixtures | Two rows for one product silently took the last one, discarding the first. | Refused, naming each row. Rows compared by content, so a repeated identical row is not a contradiction |
+| 7 | Fixtures | The "nobody could qualify" warning was gated on a product being active. New products are drafts, so it skipped the case it existed for. | Fires for anything not withdrawn |
+| 8 | Fixtures | Provenance was lost when several sheets arrived together — one source file name for all of them. | Each change carries its own source; the pull request attributes per product when more than one sheet is involved |
+| 9 | Fixtures | A contradiction across two files reported "rows 2 and 2". | Locations carry the sheet name |
+
+Finding 5 is the sharpest. The duplicate check added for finding 4 would have returned
+nothing and allowed the change — it never ran, because the model declined before reaching
+it. A guard that gets skipped is not a guard.
+
+### Other things worth recording
+
+- **Ajv's default error text is useless to the person who filled in the sheet.**
+  `must be equal to one of the allowed values` at path `allowed.1` became `12 is not
+  supported (allowed: 5, 10, 15, 20, 25, 30, 35, 40)`.
+- **Desktop clients launch servers with a minimal PATH.** A bare `gh` fails with ENOENT
+  even though it works in a terminal, and the error looks like a login problem.
+- **The startup log printed the path secret**, putting it in the hosting platform's log.
+  The blast radius stayed small only because of an earlier decision: a repository-scoped
+  token that can only open pull requests a human must merge.
+- **Tools are deployable infrastructure; skills are per-account configuration.** The server
+  deploys once and every surface reaches it. The Skill loads from the repository in the
+  terminal client but must be installed per account on the web. A real operational cost,
+  better known now than at fifty product owners.
+
+### The one that reads best
+
+Given a sheet with a transposed age range, the model did not merely report that minimum
+exceeded maximum. It compared the sheet against the stored config and said the two values
+looked **transposed**, then proposed plausible corrections for a separate invalid term.
+
+The code caught the error; the model diagnosed the cause. Neither could have produced that
+answer alone — which is the argument for drawing the line where it is drawn.
 
 ## Verification
 

@@ -9,7 +9,8 @@ against the config.
 > underwriting data.
 
 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — the design, the decisions and why,
-what surprised me building it, and what this deliberately is not.
+the nine defects real runs exposed, and what this deliberately is not.
+A formatted version of the same reasoning is linked at the top of that file.
 
 ## The shape of it
 
